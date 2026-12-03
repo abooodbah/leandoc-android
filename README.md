@@ -5,7 +5,7 @@ Android. It is the Android companion to the desktop app at
 https://github.com/abooodbah/leandoc and shows documents with the same
 reader page.
 
-Work in progress. Not yet on Google Play.
+Work in progress. On Google Play it is in a closed test and not yet public.
 
 ## Try it (closed test)
 
@@ -106,8 +106,8 @@ this repository. `.gitignore` already excludes `*.jks`, `*.keystore` and
    bundle. Google keeps the app signing key; your key only proves uploads come
    from you.
 
-The bundle attached to a GitHub release is signed with CI's throwaway key,
-so build the one for Play yourself as above.
+The bundle attached to a GitHub release is signed with the release key, not
+with your upload key, so build the one for Play yourself as above.
 
 ## Store listing
 
