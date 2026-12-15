@@ -157,7 +157,11 @@ SwiftShader, no GPU), taking turns.
   files in the reading view. The desktop's test files and core tests
   came with it. Desktop 0.3.3, Android's own fix for text cut off at the
   bottom of a page when zooming, is still in place: `TextOnThePageTest`
-  passes and its mutations still fail it. The settings sheet's "Source
+  passes. Three of the six mutations of Android's copy in
+  `mutations/text-on-page.json` no longer fail a test (run 49540750740),
+  likely because the desktop reader now does the same itself
+  (`keepTextOnPage`); a later pull request breaks both copies together.
+  The settings sheet's "Source
   and issues" and "Other Lean apps" links go to another app through a
   VIEW intent and never load in the WebView (`ReaderTest`); the app still
   requests no permissions. 25 emulator tests failed before the port (run
@@ -492,6 +496,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 ## Remaining
 
 - Round 0.4.0, steps 4 to 9 of its plan.
+- The mutation lists: break both copies of the text-on-page fix together
+  (#37), and bring two stale entries of `phone.json` and `reader.json`
+  up to date.
 - Check one 0.3.0 download with `gh attestation verify`.
 - The phone test below, on real hardware, now with the two-column paper:
   check that its floating table and figure, its columns and its last lines
