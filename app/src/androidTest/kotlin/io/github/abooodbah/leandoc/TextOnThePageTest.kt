@@ -19,7 +19,8 @@ import org.junit.runner.RunWith
  * table went to a column beside the page, cut off at the page's edge.
  *
  * The documents are the ones the desktop's reader tests build
- * (fixtures/reader/, from scripts/desktop-test-documents.mjs). Each test
+ * (fixtures/reader/, from scripts/desktop-test-documents.mjs), and the
+ * desktop's equations and 300-page test files. Each test
  * opens one through ACTION_VIEW with a content:// URI, then brings each
  * page into view, as scrolling does, before it looks at the page.
  */
@@ -88,6 +89,59 @@ class TextOnThePageTest {
     @Test
     fun aContentsPageKeepsEveryLineOnThisPhone() = open(CONTENTS) { scenario ->
         everyPageKeepsItsText(scenario)
+    }
+
+    // Equations (desktop 0.5.0) take their real height when the pages are
+    // laid out, and stay on their pages at the fit zoom.
+    @Test
+    fun equationsStayOnTheirPagesOnThisPhone() = open(EQUATIONS) { scenario ->
+        assumeMathML()
+        everyPageKeepsItsText(scenario)
+    }
+
+    @Test
+    fun equationsStayOnTheirPagesOnASmallPhone() = open(EQUATIONS) { scenario ->
+        assumeMathML()
+        Reader.narrow(scenario, 320)
+        everyPageKeepsItsText(scenario)
+    }
+
+    @Test
+    fun equationsStayOnTheirPagesInLandscape() = open(EQUATIONS) { scenario ->
+        assumeMathML()
+        Reader.landscape(scenario) {
+            everyPageKeepsItsText(scenario)
+        }
+    }
+
+    @Test
+    fun aTallEquationStaysOnItsPageOnASmallPhone() = open(TALL_EQUATION) { scenario ->
+        assumeMathML()
+        everyPageKeepsItsText(scenario)
+        Reader.narrow(scenario, 320)
+        everyPageKeepsItsText(scenario)
+    }
+
+    // Long documents, with the page breaks of desktop 0.4.0 and 0.4.1.
+    @Test
+    fun aLongDocumentSplitAfterTheFirstScreenKeepsEveryLineOnThisPhone() = open(LONG_DOCUMENT) { scenario ->
+        Reader.waitFor(scenario, "$PAGES.length === 64")
+        everyPageKeepsItsText(scenario)
+    }
+
+    @Test
+    fun theThreeHundredPageDocumentKeepsEveryLineOnThisPhone() = open(THREE_HUNDRED_PAGES, timeoutMs = 120_000) { scenario ->
+        everyPageKeepsItsText(scenario)
+    }
+
+    @Test
+    fun aKeptParagraphAndSavedRowsKeepEveryLineOnASmallPhone() {
+        for (name in listOf(KEPT_LINES, SAVED_ROWS)) {
+            open(name) { scenario ->
+                Reader.narrow(scenario, 320)
+                everyPageKeepsItsText(scenario)
+            }
+        }
     }
 
     @Test
@@ -165,13 +219,16 @@ class TextOnThePageTest {
         assertTrue("the paper scrolled", (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble() > 100)
     }
 
-    private fun open(name: String, block: (ActivityScenario<MainActivity>) -> Unit) =
+    private fun open(name: String, timeoutMs: Long = 45_000, block: (ActivityScenario<MainActivity>) -> Unit) =
         Reader.open(name).use { scenario ->
-            Reader.waitForDocument(scenario)
+            Reader.waitForDocument(scenario, timeoutMs)
             Reader.waitFor(scenario, ZOOM_SETTLED)
             assertEquals("page", Reader.js(scenario, "document.documentElement.dataset.view"))
             block(scenario)
         }
+
+    /** Chromium lays out MathML from version 109; before it equations show on one line. */
+    private fun assumeMathML() = assumeTrue("MathML needs WebView 109 or later", Reader.webViewMajor >= 109)
 
     /** Adds [rule] to the shown document, then takes one zoom step. */
     private fun drawTallerThanMeasured(scenario: ActivityScenario<MainActivity>, rule: String) {
@@ -219,6 +276,12 @@ class TextOnThePageTest {
         const val TABLES = "reader/wide-tables.docx"
         const val SECTIONS = "reader/two-column-sections.docx"
         const val CONTENTS = "reader/contents-leaders.docx"
+        const val EQUATIONS = "features/equations.docx"
+        const val TALL_EQUATION = "reader/tall-equation.docx"
+        const val LONG_DOCUMENT = "reader/long-document.docx"
+        const val THREE_HUNDRED_PAGES = "features/long-300-pages.docx"
+        const val KEPT_LINES = "reader/kept-lines.docx"
+        const val SAVED_ROWS = "reader/saved-rows.docx"
 
         const val PAGES = Reader.PAGES
 

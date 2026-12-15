@@ -31,8 +31,8 @@ import java.util.zip.ZipOutputStream;
  * Serves the desktop app's test documents through pipes, as many real
  * providers do, so the app cannot rely on seeking or on a file path. The path
  * is the fixture path, for example features/styles.docx. Names ending in
- * "-nosize" report no size; "huge.docx" streams 65 MiB of zeros, as a broken
- * download would. Names ending in "-cut" serve the first half of the file,
+ * "-nosize" report no size; "huge.docx" and "huge.odt" stream 65 MiB of
+ * zeros, as a broken download would. Names ending in "-cut" serve the first half of the file,
  * as a download cut short does. "large-photos.docx" is features/images.docx
  * with two of its pictures replaced by photo-sized noise images, about 24 MB
  * in all, the size of a report full of phone photos; it is made once into
@@ -80,6 +80,7 @@ public final class FixtureProvider extends ContentProvider {
             case "docm": return "application/vnd.ms-word.document.macroenabled.12";
             case "dotm": return "application/vnd.ms-word.template.macroenabled.12";
             case "doc": return "application/msword";
+            case "odt": return "application/vnd.oasis.opendocument.text";
             default: return "application/octet-stream";
         }
     }
@@ -153,7 +154,7 @@ public final class FixtureProvider extends ContentProvider {
 
     private long sizeOf(String path) throws IOException {
         String clean = path.replace("-nosize", "");
-        if (clean.equals("huge.docx")) return HUGE_BYTES;
+        if (isHuge(clean)) return HUGE_BYTES;
         // Assets may be compressed in the APK, so count instead of asking.
         long[] total = {0};
         write(clean, (chunk, length) -> total[0] += length);
@@ -170,7 +171,7 @@ public final class FixtureProvider extends ContentProvider {
             return;
         }
         byte[] buffer = new byte[64 * 1024];
-        if (clean.equals("huge.docx")) {
+        if (isHuge(clean)) {
             for (long sent = 0; sent < HUGE_BYTES; sent += buffer.length) out.write(buffer, buffer.length);
             return;
         }
@@ -180,6 +181,10 @@ public final class FixtureProvider extends ContentProvider {
             int read;
             while ((read = input.read(buffer)) >= 0) out.write(buffer, read);
         }
+    }
+
+    private static boolean isHuge(String path) {
+        return path.equals("huge.docx") || path.equals("huge.odt");
     }
 
     private synchronized File largePhotos() throws IOException {

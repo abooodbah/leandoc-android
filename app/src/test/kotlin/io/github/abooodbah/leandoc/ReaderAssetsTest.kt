@@ -41,6 +41,17 @@ class ReaderAssetsTest {
         for (url in refused) assertNull(url, ReaderAssets.route(url))
     }
 
+    // The reader loads its equation code (desktop 0.5.0) from /math.js, only
+    // for a document with an equation.
+    @Test
+    fun servesTheEquationCode() {
+        assertEquals(
+            ReaderAssets.Route.Asset("reader/math.js", "text/javascript"),
+            ReaderAssets.route("https://reader.leandoc.invalid/math.js"),
+        )
+        assertTrue("math.js is packaged", File(assetDir, "math.js").isFile)
+    }
+
     @Test
     fun everyServedFileIsPackagedAndEveryPackagedFileIsServed() {
         val packaged = assetDir.walkTopDown().filter { it.isFile }

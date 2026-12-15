@@ -1,7 +1,7 @@
 // Writes the documents that the desktop's reader tests build at test time,
 // so the emulator tests can open the same files. Each one comes from the
-// desktop's own generator in tests/reader/, with its default settings, and
-// is written as the generator made it, with one change: JSZip dates the
+// desktop's own generator in tests/reader/, with the settings its test
+// uses, and is written as the generator made it, with one change: JSZip dates the
 // folder entries it adds ("word/") by the clock, so they take the date the
 // generator gave its files. The same desktop commit then always gives the
 // same bytes.
@@ -24,9 +24,15 @@ async function generator(file) {
 }
 
 const { makeFloatsDocx } = await generator("make-floats-docx.mjs");
-const { makeColumnsDocx, makeTablesDocx } = await generator("make-columns-docx.mjs");
+const { makeColumnsDocx, makeKeptParagraphDocx, makeTablesDocx } = await generator("make-columns-docx.mjs");
 const { makeNumberedDocx, makeCancelledNumberingDocx } = await generator("make-numbered-docx.mjs");
 const { makeFigureSectionDocx, makeMarginSectionsDocx } = await generator("make-section-flow-docx.mjs");
+const { makeAlternatePictureDocx } = await generator("make-alternate-picture-docx.mjs");
+const { makeChartFrameDocx } = await generator("make-chart-frame-docx.mjs");
+const { makeColumnBreakDocx } = await generator("make-column-break-docx.mjs");
+const { makeLongDocx } = await generator("make-page-rules-docx.mjs");
+const { makeSavedRowsDocx } = await generator("make-saved-pages-docx.mjs");
+const { makeTallEquationDocx } = await generator("make-math-docx.mjs");
 
 // File name, then what the desktop's tests check in it.
 const documents = {
@@ -50,7 +56,27 @@ const documents = {
   "margin-sections.docx": () => makeMarginSectionsDocx(),
   // A Strict OOXML file with list paragraphs, some of whose numbers are
   // cancelled.
-  "strict-lists.docx": () => makeCancelledNumberingDocx({ strict: true })
+  "strict-lists.docx": () => makeCancelledNumberingDocx({ strict: true }),
+  // One paragraph of 40 lines kept together, on pages of 16 lines. Word
+  // splits it over 3 pages.
+  "kept-lines.docx": () => makeKeptParagraphDocx(),
+  // A header picture and a body picture whose fill sits in an
+  // mc:AlternateContent inside pic:pic, as older Mac Word files save it.
+  "alternate-picture.docx": () => makeAlternatePictureDocx(),
+  // Two charts LeanDoc does not draw. Each keeps its frame, 432 by 252 pt.
+  "chart-frame.docx": () => makeChartFrameDocx(),
+  // A column break before a heading in a one-column section, then a
+  // section whose first column ends with a column break. Word gives 2 pages.
+  "column-break.docx": () => makeColumnBreakDocx(),
+  // 61 pages that Word started, then 100 lines with no saved page start.
+  // Word gives 64 pages.
+  "long-document.docx": () => makeLongDocx(),
+  // A 100-row table that Word broke every 30 rows: 4 pages.
+  "saved-rows.docx": () => makeSavedRowsDocx({ rows: 100, perPage: 30 }),
+  // A page of filler lines, then an equation five matrix rows tall, which
+  // Word moves to page 2. Plain Office Math, as a file holds it, so the
+  // app's own core prepares it.
+  "tall-equation.docx": () => makeTallEquationDocx({ raw: true })
 };
 
 // Gives every folder entry the DOS time and date of the first file entry,
@@ -90,7 +116,9 @@ function fixFolderDates(bytes) {
 
 mkdirSync(out, { recursive: true });
 for (const [name, make] of Object.entries(documents)) {
-  const bytes = fixFolderDates((await make()).bytes);
+  // Some generators give the bytes, others the bytes and a report.
+  const made = await make();
+  const bytes = fixFolderDates(Buffer.isBuffer(made) ? made : made.bytes);
   writeFileSync(path.join(out, name), bytes);
   console.log(`${name} ${bytes.length} bytes`);
 }

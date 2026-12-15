@@ -83,6 +83,25 @@ class ReaderTest {
         }
     }
 
+    // Desktop 0.4.0: pictures whose fill sits in a compatibility block, as
+    // some older Mac Word files save them, stopped the whole document.
+    @Test
+    fun picturesKeptInACompatibilityBlockShow() {
+        Reader.open("reader/alternate-picture.docx").use { scenario ->
+            Reader.waitForDocument(scenario)
+            val text = bodyText(scenario)
+            assertTrue(text, text.contains("Alternate picture body paragraph."))
+            assertTrue(text, text.contains("Alternate picture header."))
+            val pictures = Reader.js(
+                scenario,
+                "JSON.stringify(Array.prototype.map.call(document.querySelectorAll('#docBody img'), function (img) {" +
+                    " return (img.closest('header') ? 'header' : 'body') + ':' + (img.getAttribute('src') ? 'image' : 'none'); }))",
+            ) as String
+            assertTrue("the header picture has its image: $pictures", pictures.contains("header:image"))
+            assertTrue("the body picture has its image: $pictures", pictures.contains("body:image"))
+        }
+    }
+
     @Test
     fun remoteImagesAndTemplatesAreNeverRequested() {
         for (name in listOf("security/remote-image.docx", "security/remote-template.docx")) {
