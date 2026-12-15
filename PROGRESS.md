@@ -168,7 +168,8 @@ SwiftShader, no GPU), taking turns.
   screen, which the reader also does on each scroll).
   The settings sheet's "Source and issues" and "Other Lean apps" links go
   to another app through a VIEW intent and never load in the WebView
-  (`ReaderTest`); the app still requests no permissions. 25 emulator
+  (`ReaderTest`); the app still requests no permissions. The maintainer
+  chose to keep both links. 25 emulator
   tests failed before the port (run 49532191608) and pass after it.
   Budgets on the merged head, run 49549854383 (API 34 emulator, main
   against the branch): release APK 1,568,933 against 1,874,752 bytes
@@ -188,7 +189,17 @@ SwiftShader, no GPU), taking turns.
   or ZIP data matches `.odt` names, and the Open button's picker offers
   `.odt` files. On the emulator Android offers LeanDoc for an `.odt` sent
   with its type, as generic data or shared, and each opens in the reading
-  view (`OpenWithTest`).
+  view (`OpenWithTest`). The 8 JVM manifest mutations (3 new) and 4 new
+  emulator mutations each fail a test (run 49555309578). Budgets, run
+  49555270096 (main against the branch, on a slower runner than #37's):
+  release APK 1,874,752 against 1,874,844 bytes; styles.docx drawn 1,965
+  against 2,231 ms; the 300-page document 4,244 against 4,564 ms, total
+  PSS after it 158,353 against 163,795 KB; the sum over the 38 Word
+  documents 89,254 against 92,120 ms (+3.2%), over the two `.odt` files
+  6,299 against 4,844 ms. The branch changes the manifest and the
+  picker's types only; what draws a page is the same as main's, and
+  single documents moved from -39.7% to +100.1% in this run.
+
 ## Round 0.3.0 (November 2026)
 
 The request: bring LeanDoc for Android in line with LeanDoc desktop 0.3.2,
