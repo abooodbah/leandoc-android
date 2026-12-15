@@ -76,6 +76,25 @@ class ReaderAssetsTest {
         )
     }
 
+    // android-host.js has the reader look at the pages on screen again after
+    // a change of zoom through the reader's own marks and scroll handler. A
+    // new reader.js that renames them would leave text past a page's edge
+    // after a turn on WebView 113, with no error.
+    @Test
+    fun theReaderCanBeAskedToLookAtThePagesAgain() {
+        val reader = File(assetDir, "reader.js").readText()
+        val host = File(assetDir, "android-host.js").readText()
+        for (line in listOf("var KEPT = \"__ldKept\";", "var ON_SCREEN = \"__ldOnScreen\";")) {
+            assertTrue("reader.js has $line", reader.contains(line))
+            assertTrue("android-host.js has $line", host.contains(line))
+        }
+        assertTrue(
+            "the reader looks at the pages in the window on each scroll",
+            reader.contains("elements.docScroller.addEventListener(\"scroll\", keepPagesInWindow"),
+        )
+        assertTrue("android-host.js sends a scroll event", host.contains("scroller.dispatchEvent(new Event(\"scroll\"))"))
+    }
+
     @Test
     fun everyServedFileIsPackagedAndEveryPackagedFileIsServed() {
         val packaged = assetDir.walkTopDown().filter { it.isFile }

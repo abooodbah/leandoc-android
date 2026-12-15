@@ -308,6 +308,68 @@
   // This file no longer grows sections too; with two copies, each saved the
   // height it found, which could be the other's grown height, and a section
   // could keep it at 100%.
+  //
+  // The reader looks at the pages on screen two frames after a change of
+  // zoom, marks each page it looked at, and does not look at it again until
+  // the next change. A change of zoom also gives the sections it grew their
+  // measured height back. On WebView 113 (the API 34 emulator) the boxes the
+  // page then reports can show the old heights for a few more frames: after
+  // a turn to landscape and back, the reader found the text inside the
+  // first page's edge two frames after the zoom, and two frames after that
+  // the page reported it past the edge. So ten frames after a change of
+  // zoom, the pages on screen are marked as not looked at, and a scroll
+  // event (no scroll takes place) has the reader look at them again
+  // (reader.js keepPagesInWindow). Only the reader changes heights, so a
+  // section keeps one measured height.
+  if (window.MutationObserver) {
+    (function () {
+      // The reader's names (reader.js KEPT and ON_SCREEN).
+      var KEPT = "__ldKept";
+      var ON_SCREEN = "__ldOnScreen";
+      var LOOK_AGAIN_FRAMES = 10;
+      var zoom = "";
+      var change = 0;
+
+      function lookAgain() {
+        var scroller = document.getElementById("docScroller");
+        if (!scroller) {
+          return;
+        }
+        Array.prototype.forEach.call(document.querySelectorAll("#docBody .docx-wrapper > section.docx"), function (page) {
+          if (page[ON_SCREEN] && page[KEPT]) {
+            page[KEPT] = false;
+          }
+        });
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+
+      new MutationObserver(function () {
+        var now = document.documentElement.dataset.zoom || "";
+        if (now === zoom) {
+          return;
+        }
+        zoom = now;
+        change += 1;
+        if (now === "100") {
+          return;
+        }
+        var mine = change;
+        var frames = 0;
+        var wait = function () {
+          if (mine !== change) {
+            return;
+          }
+          frames += 1;
+          if (frames < LOOK_AGAIN_FRAMES) {
+            window.requestAnimationFrame(wait);
+          } else {
+            lookAgain();
+          }
+        };
+        window.requestAnimationFrame(wait);
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-zoom"] });
+    }());
+  }
 
   // On a phone the desktop toolbar wraps to three rows under the file name.
   // Below 760 px the theme, settings, other-app and Open buttons move up
