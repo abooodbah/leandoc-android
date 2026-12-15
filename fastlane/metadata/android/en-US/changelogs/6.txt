@@ -1,0 +1,1 @@
+Opens OpenDocument text (.odt) files, and LeanDoc is offered in "Open with" for them. Equations in Word files are drawn. The interface is also in Simplified Chinese and Japanese, with a Language choice in the settings, which also show the version. Long documents break pages closer to Word, and some files that failed to open now open. Still no permissions and no network.
