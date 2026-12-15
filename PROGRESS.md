@@ -250,6 +250,30 @@ SwiftShader, no GPU), taking turns.
   sends a scroll event, so the reader looks at them again with its own
   code (`keepPagesInWindow`). The app still sets no height itself. A JVM
   test checks that `reader.js` keeps the names this relies on.
+  Budgets, main eb66894 against 47fb775: run 49607271917 had the 38 Word
+  documents 85,524 against 88,835 ms (+3.9%) and the two `.odt` files
+  3,859 against 4,882 ms (+26.5%); run 49612459577, started by hand, had
+  86,382 against 86,032 ms (-0.4%) and 4,671 against 3,919 ms (-16.1%).
+  `kinds/minimal.odt` swings by about a second from run to run in either
+  build (1,989 against 2,932 ms, then 2,920 against 2,007 ms). The
+  300-page document took 4,295 against 4,228 and 4,551 against 4,384 ms,
+  total PSS after it 157,671 against 160,043 and 163,087 against 159,918
+  KB. The APK grows by 660 bytes.
+- #44: the budgets script (`scripts/measure.sh`) timed main before the
+  branch in every round, so the branch was always the second start after
+  an install. The order now flips every round: base then branch in odd
+  rounds, branch then base in even rounds. The defaults are even: 6
+  rounds of cold starts, 6 of the 300-page document (each after a warm-up
+  start of `styles.docx`) and 4 of the test documents. The table adds the
+  cold start's range and the medians from the rounds where each build was
+  timed first and where it was timed second, for the cold starts, the
+  300-page document and the sums over the test documents.
+  `scripts/test-measure.sh` runs the script with a stand-in `adb` and
+  checks the order; the build job runs it, and
+  `mutations/measure-order.json` (11 entries, a new "script" suite in
+  `scripts/mutations.py`) checks the test. The scrolling, the 24 MB photo
+  document and the action times are still measured once per build, base
+  first.
 
 ## Round 0.3.0 (November 2026)
 
@@ -560,7 +584,8 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 - Round 0.4.0: steps 1 to 5 of the plan above are merged (see "Done in
   round 0.4.0"), the budgets job can compare two refs by hand (#38), and
-  text stays on the page after a turn again (#42). Step 6, "Source and
+  text stays on the page after a turn again (#42). The budgets job now
+  flips the order of the builds every round (#44). Step 6, "Source and
   issues" opening this repository, is next.
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on

@@ -1,0 +1,90 @@
+[
+  {
+    "name": "Keep the given order in even rounds",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": " | tac; fi",
+    "new": "; fi"
+  },
+  {
+    "name": "Time the cold starts in the same order every round",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "  mapfile -t ordered < <(order \"$round\")\n  for position in \"${!ordered[@]}\"; do\n    label=${ordered[$position]}\n    install \"$label\"\n    open_document \"$SMALL\" \"$SMALL_TYPE\" >/dev/null # Warm-up after install.\n    fully_drawn 10 >/dev/null\n",
+    "new": "  mapfile -t ordered < <(order 1)\n  for position in \"${!ordered[@]}\"; do\n    label=${ordered[$position]}\n    install \"$label\"\n    open_document \"$SMALL\" \"$SMALL_TYPE\" >/dev/null # Warm-up after install.\n    fully_drawn 10 >/dev/null\n"
+  },
+  {
+    "name": "Time the 300-page document in the same order every round",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "  mapfile -t ordered < <(order \"$round\")\n  for position in \"${!ordered[@]}\"; do\n    label=${ordered[$position]}\n    install \"$label\"\n    open_document \"$SMALL\" \"$SMALL_TYPE\" >/dev/null # Warm-up after install.\n    fully_drawn 30 >/dev/null\n",
+    "new": "  mapfile -t ordered < <(order 1)\n  for position in \"${!ordered[@]}\"; do\n    label=${ordered[$position]}\n    install \"$label\"\n    open_document \"$SMALL\" \"$SMALL_TYPE\" >/dev/null # Warm-up after install.\n    fully_drawn 30 >/dev/null\n"
+  },
+  {
+    "name": "Open the test documents in the same order every round",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "    mapfile -t ordered < <(order \"$round\")\n",
+    "new": "    mapfile -t ordered < <(order 1)\n"
+  },
+  {
+    "name": "Start the 300-page document right after the install",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "    open_document \"$SMALL\" \"$SMALL_TYPE\" >/dev/null # Warm-up after install.\n    fully_drawn 30 >/dev/null\n",
+    "new": ""
+  },
+  {
+    "name": "Count every cold start as timed first",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "DRAWN_AT[\"$label|$position\"]",
+    "new": "DRAWN_AT[\"$label|0\"]"
+  },
+  {
+    "name": "Count every 300-page start as timed first",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "LARGE_AT[\"$label|$position\"]",
+    "new": "LARGE_AT[\"$label|0\"]"
+  },
+  {
+    "name": "Count every test document as timed first",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "OPEN_DRAWN_AT[\"$label|$position|$doc\"]",
+    "new": "OPEN_DRAWN_AT[\"$label|0|$doc\"]"
+  },
+  {
+    "name": "Use an odd number of rounds",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "ROUNDS=${ROUNDS:-6}\nSTARTS_PER_ROUND",
+    "new": "ROUNDS=${ROUNDS:-5}\nSTARTS_PER_ROUND"
+  },
+  {
+    "name": "Use an odd number of 300-page rounds",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "LARGE_ROUNDS=${LARGE_ROUNDS:-6}",
+    "new": "LARGE_ROUNDS=${LARGE_ROUNDS:-3}"
+  },
+  {
+    "name": "Use an odd number of test document rounds",
+    "suite": "script",
+    "script": "scripts/test-measure.sh",
+    "file": "scripts/measure.sh",
+    "old": "OPEN_ROUNDS=${OPEN_ROUNDS:-4}",
+    "new": "OPEN_ROUNDS=${OPEN_ROUNDS:-3}"
+  }
+]
