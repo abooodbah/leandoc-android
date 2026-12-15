@@ -204,7 +204,7 @@ SwiftShader, no GPU), taking turns.
   79,230 against 79,041 ms (-0.2%).
 - #41, a test that brings a page on screen with no scroll (turned to
   landscape and back), was closed unmerged: it failed on the emulator
-  without a mutation (see Known gaps).
+  without a mutation. That failure was a regression, fixed in #42.
 - #40: the Simplified Chinese and Japanese interface. The app's own text
   is in `values/strings.xml`, with `values-zh-rCN` and `values-ja` taking
   the desktop's words where the desktop has the same sentence; 12 strings
@@ -228,7 +228,28 @@ SwiftShader, no GPU), taking turns.
   The app's memory after the 24 MB photo document was 79,484 against
   152,235 KB in that run; that measure is about 80 or about 150 MB from
   run to run for main and branches alike (base 152,687 KB in one #37
-  run), so it is not the branch.
+  run), so it is not the branch. Two more runs of 717e5a6 against main
+  5e37d3b: 49589329474 had styles.docx 1,357 against 1,535 ms (+13.1%)
+  and the 38 Word documents 59,450 against 63,299 ms (+6.5%);
+  49594093728, started by hand, had 1,976 against 1,763 ms (-10.8%) and
+  73,664 against 74,219 ms (+0.8%). The 300-page document took 3,276
+  against 3,314 and 3,643 against 3,675 ms.
+- #42: text kept on the page after a turn. The test from #41, turned to
+  landscape and back at the top of the two-column paper with no scroll,
+  passed on the emulator with v0.3.0 (run 49593510179) and with both
+  copies of the fix (860d80f, run 49593523149), and failed on main
+  (5e37d3b, run 49593534316): a regression from #37, which removed the
+  app's copy. A timeline recorded on the emulator (run 49602678064) shows
+  why. Coming back to 43%, the reader gave the first page's grown section
+  its measured height back and looked at the page two frames later. On
+  WebView 113 the page still reported the text where the grown section
+  had it, inside the edge, so the reader grew nothing; two frames later
+  the text was reported past the edge, and the reader does not look at a
+  page twice at one zoom. Ten frames after each change of zoom,
+  `android-host.js` now marks the pages on screen as not looked at and
+  sends a scroll event, so the reader looks at them again with its own
+  code (`keepPagesInWindow`). The app still sets no height itself. A JVM
+  test checks that `reader.js` keeps the names this relies on.
 
 ## Round 0.3.0 (November 2026)
 
@@ -538,8 +559,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 ## In progress
 
 - Round 0.4.0: steps 1 to 5 of the plan above are merged (see "Done in
-  round 0.4.0"), and the budgets job can compare two refs by hand (#38).
-  Step 6, "Source and issues" opening this repository, is next.
+  round 0.4.0"), the budgets job can compare two refs by hand (#38), and
+  text stays on the page after a turn again (#42). Step 6, "Source and
+  issues" opening this repository, is next.
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on
   2026-12-03 (#34).
@@ -611,16 +633,21 @@ the last port's budgets were main before and after that port, not 0.1.2.
   moves on later than the heading passes; by how much was not measured.
   Current WebView (128 and later) is not affected.
 - The mutation "Do not look at a page that comes on screen" of
-  `text-on-page.json` is not caught: every test scrolls to the page it
-  checks, and the reader also looks at the pages in the window on each
-  scroll. A test without a scroll (#41: lines drawn 2 px taller than
-  measured, turned to landscape and back at the top of the two-column
-  paper) failed on the emulator's WebView 113 without any mutation: the
-  first page, on screen the whole time, kept a line past its edge at the
-  43% fit zoom (run 49559108975). In Chrome 158 the same steps keep the
-  text, with this reader and with 0.3.0's. A scroll brings the reader's
-  check. Whether a phone with WebView before 128 shows it with real
-  fonts was not checked.
+  `text-on-page.json` is not caught: the tests that scroll get the
+  reader's look on each scroll, and the turn test of #42 gets its look
+  after the change of zoom and the second one `android-host.js` asks for.
+- On WebView 113 the boxes inside a page do not change between the
+  reader's steps when it grows a section, so the section can grow more
+  than it needs: 830 to 1,046 px in all 12 steps on the two-column paper,
+  where the first step asked for 18 px (run 49602678064). The page then
+  ends in blank space; no text is cut off. This is the desktop's
+  `reader.js`. Whether current WebView does the same was not checked on
+  a phone.
+- On WebView before 128 the reader's look on each scroll compares boxes
+  reported unzoomed with the document area's edge, so at the fit zoom it
+  finds only the page at the top of the screen. The second look #42 asks
+  for reaches that page only; a page lower on the screen gets only the
+  reader's first look until a scroll brings it to the top of the screen.
 - The mutation "Leave an error on screen in the old language" of
   `language.json` cannot fail a test yet: the page draws a failure again
   in the new language itself, and the app's sentences it sends are

@@ -235,6 +235,67 @@ class TextOnThePageTest {
         assertTrue("the paper scrolled", (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble() > 100)
     }
 
+    // A page on screen when the zoom changes, with no scroll: turned to
+    // landscape at the top of the paper and back. The lines are drawn 2 px
+    // taller than measured, so each page needs to grow at the new zoom.
+    @Test
+    fun aPageThatComesOnScreenWithoutAScrollKeepsItsText() = open(PAPER) { scenario ->
+        assertEquals("at the top", 0.0, (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble(), 0.5)
+        val portrait = Reader.zoom(scenario)
+        assertTrue("two pages in view", (Reader.js(scenario, PAGES_IN_VIEW) as String).split(',').size >= 2)
+        countScrolls(scenario)
+        drawTaller(scenario)
+        Reader.landscape(scenario) {
+            assertEquals("one page in view in landscape", "0", Reader.js(scenario, PAGES_IN_VIEW))
+        }
+        Reader.waitFor(scenario, "document.documentElement.dataset.zoom === '$portrait' && " + ZOOM_SETTLED)
+        pagesInViewKeepTheirText(scenario)
+    }
+
+    // The same with one zoom step instead of a turn, and no scroll.
+    @Test
+    fun aPageOnScreenKeepsItsTextAfterAZoomStepWithoutAScroll() = open(PAPER) { scenario ->
+        assertEquals("at the top", 0.0, (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble(), 0.5)
+        countScrolls(scenario)
+        drawTaller(scenario)
+        val before = Reader.zoom(scenario)
+        Reader.js(scenario, "document.getElementById('zoomIn').click()")
+        Reader.waitFor(scenario, "document.documentElement.dataset.zoom !== '$before' && " + ZOOM_SETTLED)
+        pagesInViewKeepTheirText(scenario)
+    }
+
+    // Counts scrolls only: the scroll event android-host.js sends to have
+    // the reader look at the pages again moves nothing (isTrusted is false).
+    private fun countScrolls(scenario: ActivityScenario<MainActivity>) {
+        Reader.js(
+            scenario,
+            "window.__scrolls = 0; document.getElementById('docScroller').addEventListener('scroll', " +
+                "function (event) { if (event.isTrusted) window.__scrolls += 1; })",
+        )
+    }
+
+    private fun drawTaller(scenario: ActivityScenario<MainActivity>) {
+        Reader.js(
+            scenario,
+            "(function(){var s=document.createElement('style');s.id='$TALLER';" +
+                "s.textContent='#docBody article p { padding-bottom: 2px !important; }';document.head.appendChild(s)})()",
+        )
+    }
+
+    private fun pagesInViewKeepTheirText(scenario: ActivityScenario<MainActivity>) {
+        val shown = Reader.js(scenario, PAGES_IN_VIEW) as String
+        assertTrue("a page is in view", shown.isNotEmpty())
+        for (index in shown.split(',').map { it.toInt() }) {
+            try {
+                assertPageKeepsItsText(scenario, index)
+            } catch (error: AssertionError) {
+                throw AssertionError("${error.message}; state: ${Reader.js(scenario, TURN_STATE)}")
+            }
+        }
+        assertEquals("no scroll", 0, (Reader.js(scenario, "window.__scrolls") as Number).toInt())
+        assertEquals("still at the top", 0.0, (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble(), 0.5)
+    }
+
     private fun open(name: String, timeoutMs: Long = 45_000, block: (ActivityScenario<MainActivity>) -> Unit) =
         Reader.open(name).use { scenario ->
             Reader.waitForDocument(scenario, timeoutMs)
@@ -300,6 +361,13 @@ class TextOnThePageTest {
         const val SAVED_ROWS = "reader/saved-rows.docx"
 
         const val PAGES = Reader.PAGES
+
+        /** For a failure message: zoom, scroll, pages in view, and each page's sections and flags. */
+        const val TURN_STATE = "JSON.stringify({zoom: document.documentElement.dataset.zoom, " +
+            "top: document.getElementById('docScroller').scrollTop, scrolls: window.__scrolls, " +
+            "pages: Array.prototype.map.call($PAGES, function (p) { return {kept: p.__ldKept, on: p.__ldOnScreen, " +
+            "sections: Array.prototype.map.call(p.children, function (a) { return a.nodeName === 'ARTICLE' ? " +
+            "[a.style.height, a.__ldMeasuredHeight || null, a.getAttribute('data-android-height')] : null; }).filter(Boolean)}; })})"
 
         /** Each section's height as drawn, as JSON. */
         const val HEIGHTS = "JSON.stringify(Array.prototype.map.call(" +
