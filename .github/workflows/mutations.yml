@@ -36,6 +36,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v5
+      - name: Script mutations
+        # Shell tests such as scripts/test-measure.sh; no build needed.
+        env:
+          ONLY: ${{ inputs.only }}
+        run: python3 scripts/mutations.py "${{ inputs.list }}" script "$ONLY" | tee script-mutations.md
       - name: Build once
         run: ./gradlew --no-daemon testDebugUnitTest
       - name: Mutations
@@ -44,7 +49,7 @@ jobs:
         run: python3 scripts/mutations.py "${{ inputs.list }}" jvm "$ONLY" | tee mutations.md
       - name: Summary
         if: always()
-        run: cat mutations.md | tee -a "$GITHUB_STEP_SUMMARY"
+        run: cat script-mutations.md mutations.md | tee -a "$GITHUB_STEP_SUMMARY"
 
   device:
     name: Device mutations (API 34)

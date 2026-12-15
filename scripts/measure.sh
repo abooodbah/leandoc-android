@@ -7,7 +7,9 @@
 # serves the files as content:// URIs. "empty" is the baseline module, an app
 # with one empty activity; its start time is subtracted, because on an
 # emulator without a GPU even an empty app takes over a second. Builds take
-# turns, so drift in the emulator affects both alike. Every number comes from
+# turns, so drift in the emulator affects both alike, and their order flips
+# every round, so neither is always timed after the other: base then branch
+# in odd rounds, branch then base in even rounds. Every number comes from
 # am start -W, the "Fully drawn" line the app logs through reportFullyDrawn(),
 # the action times the page reports (android-host.js), dumpsys meminfo and
 # dumpsys gfxinfo.
@@ -24,8 +26,8 @@ DRAWN_WHAT=document
 LARGE=features/long-300-pages.docx
 LARGE_NAME="long-300-pages.docx"
 LARGE_TYPE=application/vnd.openxmlformats-officedocument.wordprocessingml.document
-# Cold starts of the large document per build.
-LARGE_RUNS=${LARGE_RUNS:-5}
+# Rounds of one cold start of the large document per build. Even, as below.
+LARGE_ROUNDS=${LARGE_ROUNDS:-6}
 ODT_TYPE=application/vnd.oasis.opendocument.text
 # A valid 24 MB document with two photo-sized pictures, made by the test APK's
 # fixture provider.
@@ -36,7 +38,8 @@ WEBVIEW=yes
 MEASURE_INDEXING=no
 TIMING_TAG=LeanDocTiming
 
-ROUNDS=${ROUNDS:-3}
+# An even number of rounds, so each build is timed first in half of them.
+ROUNDS=${ROUNDS:-6}
 STARTS_PER_ROUND=${STARTS_PER_ROUND:-3}
 STARTS=$((ROUNDS * STARTS_PER_ROUND))
 
@@ -54,6 +57,12 @@ for argument in "$@"; do
 done
 
 log() { echo "[measure] $*" >&2; }
+
+# The builds in the order they are timed in round $1: as given in odd
+# rounds and reversed in even rounds.
+order() {
+  if (( $1 % 2 )); then printf '%s\n' "${LABELS[@]}"; else printf '%s\n' "${LABELS[@]}" | tac; fi
+}
 
 install() {
   adb install -r -d "${APKS[$1]}" >/dev/null
@@ -133,16 +142,18 @@ if [ -n "$EMPTY_APK" ]; then
   log "empty app: first frame $EMPTY_FIRST ms (median of $STARTS)"
 fi
 
-declare -A FIRST_FRAME=() DRAWN=() PHASES=() PHASE_NAMES=()
+declare -A FIRST_FRAME=() DRAWN=() DRAWN_AT=() PHASES=() PHASE_NAMES=()
 for round in $(seq 1 "$ROUNDS"); do
-  for label in "${LABELS[@]}"; do
+  mapfile -t ordered < <(order "$round")
+  for position in "${!ordered[@]}"; do
+    label=${ordered[$position]}
     install "$label"
     open_document "$SMALL" "$SMALL_TYPE" >/dev/null # Warm-up after install.
     fully_drawn 10 >/dev/null
     for _ in $(seq 1 "$STARTS_PER_ROUND"); do
       total=$(open_document "$SMALL" "$SMALL_TYPE" | sed -n 's/^TotalTime: *//p')
       drawn=$(fully_drawn 10)
-      log "round $round $label: first frame ${total:-NA} ms, drawn $drawn ms"
+      log "round $round $label (timed $((position + 1)) of ${#ordered[@]}): first frame ${total:-NA} ms, drawn $drawn ms"
       # The app's own "phase NAME N ms" lines, from creation to each step.
       while read -r name value; do
         [ -n "$name" ] || continue
@@ -151,6 +162,7 @@ for round in $(seq 1 "$ROUNDS"); do
       done < <(adb logcat -d -v raw -s "${TIMING_TAG:-none}:I" | sed -n 's/^phase \(.*\) \([0-9][0-9]*\) ms$/\1 \2/p' | sed 's/ \([0-9][0-9]*\)$/|\1/' | tr ' ' '_' | tr '|' ' ')
       FIRST_FRAME[$label]+="${total:-NA}"$'\n'
       DRAWN[$label]+="$drawn"$'\n'
+      DRAWN_AT["$label|$position"]+="$drawn"$'\n'
     done
   done
 done
@@ -239,10 +251,16 @@ for label in "${LABELS[@]}"; do
   log "$label big file, app summary in KB: $(app_summary_of "$PKG")"
 done
 
-declare -A APP_PSS=() RENDERER_PSS=() TOTAL_PSS=() LARGE_DRAWN=() INDEXED=() JANK=() FRAMES=() P90=()
-for label in "${LABELS[@]}"; do
-  install "$label"
-  for run in $(seq 1 "$LARGE_RUNS"); do
+# The large document once per build in each round, in the same alternating
+# order, each time after a warm-up start of the small file.
+declare -A APP_PSS=() RENDERER_PSS=() TOTAL_PSS=() LARGE_DRAWN=() LARGE_AT=() INDEXED=() JANK=() FRAMES=() P90=()
+for round in $(seq 1 "$LARGE_ROUNDS"); do
+  mapfile -t ordered < <(order "$round")
+  for position in "${!ordered[@]}"; do
+    label=${ordered[$position]}
+    install "$label"
+    open_document "$SMALL" "$SMALL_TYPE" >/dev/null # Warm-up after install.
+    fully_drawn 30 >/dev/null
     open_document "$LARGE" "$LARGE_TYPE" >/dev/null
     drawn=$(fully_drawn 90)
     indexed=NA
@@ -252,14 +270,21 @@ for label in "${LABELS[@]}"; do
     renderer=0
     if [ "$WEBVIEW" = yes ]; then renderer=$(renderer_pss); fi
     total=$(plus "${app:-NA}" "$renderer")
-    log "$label large run $run: drawn $drawn ms, indexed $indexed ms, app ${app:-NA} KB, renderer $renderer KB in $(renderer_count) process(es), total $total KB"
+    log "$label large round $round (timed $((position + 1)) of ${#ordered[@]}): drawn $drawn ms, indexed $indexed ms, app ${app:-NA} KB, renderer $renderer KB in $(renderer_count) process(es), total $total KB"
     LARGE_DRAWN[$label]+="$drawn"$'\n'
+    LARGE_AT["$label|$position"]+="$drawn"$'\n'
     INDEXED[$label]+="$indexed"$'\n'
     APP_PSS[$label]+="${app:-NA}"$'\n'
     RENDERER_PSS[$label]+="$renderer"$'\n'
     TOTAL_PSS[$label]+="$total"$'\n'
   done
+done
 
+for label in "${LABELS[@]}"; do
+  install "$label"
+  open_document "$LARGE" "$LARGE_TYPE" >/dev/null
+  fully_drawn 90 >/dev/null
+  sleep 5
   # Scrolling: ten swipes through the large file, as a reader would. adb input
   # goes to the window with focus. When the emulator's launcher has kept focus
   # in front of the app, the swipes would miss it, so nothing is reported.
@@ -291,8 +316,9 @@ done
 # document message to the drawn pages, and it also gives the page count.
 # The .odt files are summed apart from the Word files: a build whose core
 # does not convert them shows a page that says so instead, which is less
-# work. OPEN_DOCUMENTS=no leaves this out.
-OPEN_ROUNDS=${OPEN_ROUNDS:-3}
+# work. The builds take turns in the alternating order above, so the
+# number of rounds is even. OPEN_DOCUMENTS=no leaves this out.
+OPEN_ROUNDS=${OPEN_ROUNDS:-4}
 FIXTURE_DIR=${FIXTURE_DIR:-app/src/androidTest/assets/fixtures}
 declare -a OPEN_DOCS=()
 if [ "${OPEN_DOCUMENTS:-yes}" = yes ] && [ -d "$FIXTURE_DIR" ]; then
@@ -323,10 +349,12 @@ rendered_line() {
   echo "${line:-NA NA}"
 }
 
-declare -A OPEN_DRAWN=() OPEN_RENDER=() OPEN_PAGES=()
+declare -A OPEN_DRAWN=() OPEN_DRAWN_AT=() OPEN_RENDER=() OPEN_PAGES=()
 if [ "${#OPEN_DOCS[@]}" -gt 0 ]; then
   for round in $(seq 1 "$OPEN_ROUNDS"); do
-    for label in "${LABELS[@]}"; do
+    mapfile -t ordered < <(order "$round")
+    for position in "${!ordered[@]}"; do
+      label=${ordered[$position]}
       install "$label"
       open_document "$SMALL" "$SMALL_TYPE" >/dev/null # Warm-up after install.
       fully_drawn 10 >/dev/null
@@ -335,10 +363,11 @@ if [ "${#OPEN_DOCS[@]}" -gt 0 ]; then
         drawn=$(fully_drawn 60)
         read -r pages render < <(rendered_line)
         OPEN_DRAWN["$label|$doc"]+="$drawn"$'\n'
+        OPEN_DRAWN_AT["$label|$position|$doc"]+="$drawn"$'\n'
         OPEN_RENDER["$label|$doc"]+="$render"$'\n'
         OPEN_PAGES["$label|$doc"]=$pages
       done
-      log "round $round $label: opened ${#OPEN_DOCS[@]} test documents"
+      log "round $round $label (timed $((position + 1)) of ${#ordered[@]}): opened ${#OPEN_DOCS[@]} test documents"
     done
   done
 fi
@@ -471,13 +500,20 @@ row() {
   printf '| Measure |'; for label in "${LABELS[@]}"; do printf ' %s |' "$label"; done; printf '\n'
   printf '| --- |'; for _ in "${LABELS[@]}"; do printf ' ---: |'; done; printf '\n'
   sizes=(); first=(); first_net=(); drawn=(); drawn_net=(); large=(); indexed=(); app=(); renderer=(); total=(); frames=(); jank=(); p90=()
+  drawn_range=(); drawn_first=(); drawn_second=(); large_range=(); large_first=(); large_second=()
   for label in "${LABELS[@]}"; do
     sizes+=("$(stat -c %s "${APKS[$label]}")")
     f=$(median <<<"${FIRST_FRAME[$label]}")
     d=$(median <<<"${DRAWN[$label]}")
     first+=("$f"); first_net+=("$(minus "$f" "$EMPTY_FIRST")")
     drawn+=("$d"); drawn_net+=("$(minus "$d" "$EMPTY_FIRST")")
+    drawn_range+=("$(range <<<"${DRAWN[$label]}")")
+    drawn_first+=("$(median <<<"${DRAWN_AT[$label|0]:-}")")
+    drawn_second+=("$(median <<<"${DRAWN_AT[$label|1]:-}")")
     large+=("$(median <<<"${LARGE_DRAWN[$label]}")")
+    large_range+=("$(range <<<"${LARGE_DRAWN[$label]}")")
+    large_first+=("$(median <<<"${LARGE_AT[$label|0]:-}")")
+    large_second+=("$(median <<<"${LARGE_AT[$label|1]:-}")")
     indexed+=("$(median <<<"${INDEXED[$label]}")")
     app+=("$(median <<<"${APP_PSS[$label]}")")
     renderer+=("$(median <<<"${RENDERER_PSS[$label]}")")
@@ -491,11 +527,18 @@ row() {
   row "**First frame minus the empty app** (ms)" "${first_net[@]}"
   row "Cold start to $DRAWN_WHAT drawn, $SMALL_NAME (ms, median of $STARTS)" "${drawn[@]}"
   row "**Drawn minus the empty app's first frame** (ms)" "${drawn_net[@]}"
-  row "$LARGE_NAME drawn after a cold start (ms, median of $LARGE_RUNS)" "${large[@]}"
-  large_range=()
-  for label in "${LABELS[@]}"; do large_range+=("$(range <<<"${LARGE_DRAWN[$label]}")"); done
+  row "Cold start to $DRAWN_WHAT drawn, $SMALL_NAME, lowest to highest (ms)" "${drawn_range[@]}"
+  if [ "${#LABELS[@]}" -gt 1 ]; then
+    row "The same, timed first in its round (ms, median of $((STARTS / 2)))" "${drawn_first[@]}"
+    row "The same, timed second in its round (ms, median of $((STARTS / 2)))" "${drawn_second[@]}"
+  fi
+  row "$LARGE_NAME drawn after a cold start (ms, median of $LARGE_ROUNDS)" "${large[@]}"
   row "$LARGE_NAME drawn, lowest to highest (ms)" "${large_range[@]}"
-  if [ "$MEASURE_INDEXING" = yes ]; then row "Indexing all rows of $LARGE_NAME (ms, median of $LARGE_RUNS)" "${indexed[@]}"; fi
+  if [ "${#LABELS[@]}" -gt 1 ]; then
+    row "The same, timed first in its round (ms, median of $((LARGE_ROUNDS / 2)))" "${large_first[@]}"
+    row "The same, timed second in its round (ms, median of $((LARGE_ROUNDS / 2)))" "${large_second[@]}"
+  fi
+  if [ "$MEASURE_INDEXING" = yes ]; then row "Indexing all rows of $LARGE_NAME (ms, median of $LARGE_ROUNDS)" "${indexed[@]}"; fi
   small_app=(); small_renderer=(); small_total=()
   for label in "${LABELS[@]}"; do
     small_app+=("${SMALL_APP[$label]:-NA}")
@@ -507,10 +550,10 @@ row() {
   else
     row "App process PSS after $SMALL_NAME (KB)" "${small_app[@]}"
   fi
-  row "App process PSS after $LARGE_NAME (KB, median of $LARGE_RUNS)" "${app[@]}"
+  row "App process PSS after $LARGE_NAME (KB, median of $LARGE_ROUNDS)" "${app[@]}"
   if [ "$WEBVIEW" = yes ]; then
-    row "WebView renderer PSS after $LARGE_NAME (KB, median of $LARGE_RUNS)" "${renderer[@]}"
-    row "**Total PSS, app and renderer** (KB, median of $LARGE_RUNS)" "${total[@]}"
+    row "WebView renderer PSS after $LARGE_NAME (KB, median of $LARGE_ROUNDS)" "${renderer[@]}"
+    row "**Total PSS, app and renderer** (KB, median of $LARGE_ROUNDS)" "${total[@]}"
   fi
   big_app=(); big_java=(); big_total=(); big_drawn=()
   zoom=(); theme=(); find=(); find_max=(); view=(); resize=(); night=()
@@ -595,6 +638,31 @@ row() {
       if [ "${#LABELS[@]}" -gt 1 ]; then printf ' **%s** |' "$(percent "${sums[0]}" "${sums[-1]}")"; fi
       printf '\n'
     done
+    if [ "${#LABELS[@]}" -gt 1 ]; then
+      echo
+      echo "The same sums of drawn times, from the rounds where each build was timed"
+      echo "first and from those where it was timed second (median of $((OPEN_ROUNDS / 2)) for each document)."
+      echo
+      printf '| Documents |'; for label in "${LABELS[@]}"; do printf ' %s (ms) |' "$label"; done; printf '\n'
+      printf '| --- |'; for _ in "${LABELS[@]}"; do printf ' ---: |'; done; printf '\n'
+      for group in word odt; do
+        [ -n "${GROUP_SIZE[$group]:-}" ] || continue
+        for position in 0 1; do
+          if [ "$group" = word ]; then what="All ${GROUP_SIZE[$group]} Word documents"; else what="All ${GROUP_SIZE[$group]} OpenDocument files"; fi
+          if [ "$position" = 0 ]; then what="$what, timed first"; else what="$what, timed second"; fi
+          printf '| %s |' "$what"
+          for label in "${LABELS[@]}"; do
+            sum=0
+            for doc in "${OPEN_DOCS[@]}"; do
+              [ "$(group_of "$doc")" = "$group" ] || continue
+              sum=$(plus "$sum" "$(median <<<"${OPEN_DRAWN_AT[$label|$position|$doc]:-}")")
+            done
+            printf ' %s |' "$sum"
+          done
+          printf '\n'
+        done
+      done
+    fi
   fi
   echo
   echo "Empty app on the same emulator: $EMPTY_FIRST ms to first frame (median of $STARTS)."
