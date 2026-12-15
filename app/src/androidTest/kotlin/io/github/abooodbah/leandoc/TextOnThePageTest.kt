@@ -235,6 +235,33 @@ class TextOnThePageTest {
         assertTrue("the paper scrolled", (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble() > 100)
     }
 
+    // A page can come on screen with no scroll. At the top of the paper the
+    // phone shows two pages; turned to landscape it shows one, and turned
+    // back the second shows again at a new zoom. Only the reader's page
+    // observer looks at it then: the check on each scroll does not run.
+    @Test
+    fun aPageThatComesOnScreenWithoutAScrollKeepsItsText() = open(PAPER) { scenario ->
+        assertEquals("at the top", 0.0, (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble(), 0.5)
+        val portrait = Reader.zoom(scenario)
+        assertTrue("two pages in view", (Reader.js(scenario, PAGES_IN_VIEW) as String).split(',').size >= 2)
+        Reader.js(
+            scenario,
+            "window.__scrolls = 0; document.getElementById('docScroller').addEventListener('scroll', function () { window.__scrolls += 1; })",
+        )
+        drawTallerThanMeasured(scenario, "#docBody article p { padding-bottom: 2px !important; }", zoomStep = false)
+        Reader.landscape(scenario) {
+            assertEquals("one page in view in landscape", "0", Reader.js(scenario, PAGES_IN_VIEW))
+        }
+        Reader.waitFor(scenario, "document.documentElement.dataset.zoom === '$portrait' && " + ZOOM_SETTLED)
+        val shown = Reader.js(scenario, PAGES_IN_VIEW) as String
+        assertTrue("the second page is in view again: $shown", "1" in shown.split(','))
+        for (index in shown.split(',').map { it.toInt() }) {
+            assertPageKeepsItsText(scenario, index)
+        }
+        assertEquals("no scroll", 0, (Reader.js(scenario, "window.__scrolls") as Number).toInt())
+        assertEquals("still at the top", 0.0, (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toDouble(), 0.5)
+    }
+
     private fun open(name: String, timeoutMs: Long = 45_000, block: (ActivityScenario<MainActivity>) -> Unit) =
         Reader.open(name).use { scenario ->
             Reader.waitForDocument(scenario, timeoutMs)
@@ -246,13 +273,14 @@ class TextOnThePageTest {
     /** Chromium lays out MathML from version 109; before it equations show on one line. */
     private fun assumeMathML() = assumeTrue("MathML needs WebView 109 or later", Reader.webViewMajor >= 109)
 
-    /** Adds [rule] to the shown document, then takes one zoom step. */
-    private fun drawTallerThanMeasured(scenario: ActivityScenario<MainActivity>, rule: String) {
+    /** Adds [rule] to the shown document, then takes one zoom step unless [zoomStep] is false. */
+    private fun drawTallerThanMeasured(scenario: ActivityScenario<MainActivity>, rule: String, zoomStep: Boolean = true) {
         Reader.js(
             scenario,
             "(function(){var s=document.createElement('style');s.id='$TALLER';s.textContent=${org.json.JSONObject.quote(rule)};" +
                 "document.head.appendChild(s)})()",
         )
+        if (!zoomStep) return
         val before = Reader.zoom(scenario)
         Reader.js(scenario, "document.getElementById('zoomIn').click()")
         Reader.waitFor(scenario, "document.documentElement.dataset.zoom !== '$before' && " + ZOOM_SETTLED)
