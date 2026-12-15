@@ -141,9 +141,10 @@
 
   // Names the sheets and buttons this file adds, in the page's language.
   // It runs when the page is set up, after the reader has written a
-  // translated page's first paint, and each time the reader changes the
-  // language: then the reader has written its own names over the settings
-  // button, which here holds the settings only, without shortcuts.
+  // translated page's first paint, and each time the app sends its labels,
+  // which it does after each change of language: by then the reader has
+  // written its own names over the settings button, which here holds the
+  // settings only, without shortcuts.
   function relabel() {
     var settings = document.getElementById("settingsButton");
     if (settings) {
@@ -602,6 +603,5 @@
       phone.addListener(place);
     }
     relabel();
-    new MutationObserver(relabel).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   });
 }());

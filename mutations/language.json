@@ -115,8 +115,8 @@
     "suite": "device",
     "tests": "LanguageTest",
     "file": "app/src/main/assets/reader/android-host.js",
-    "old": "    new MutationObserver(relabel).observe(document.documentElement, { attributes: true, attributeFilter: [\"lang\"] });\n",
-    "new": ""
+    "old": "      receiveLabels(event.data);\n",
+    "new": "      return;\n"
   },
   {
     "name": "Name the close buttons in English only",
