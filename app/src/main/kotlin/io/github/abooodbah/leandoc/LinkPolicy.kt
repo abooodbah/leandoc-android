@@ -7,8 +7,18 @@ package io.github.abooodbah.leandoc
 sealed interface LinkAction {
     /** Handed to another app, such as the browser or mail app. */
     data class External(val uri: String) : LinkAction
-    data class Refuse(val message: String) : LinkAction
+
+    /** The app says why, in the interface language. */
+    data class Refuse(val reason: Reason) : LinkAction
     data object Ignore : LinkAction
+
+    enum class Reason {
+        /** Not web or mail, such as javascript: or file: (R.string.link_scheme_blocked). */
+        SCHEME,
+
+        /** A relative link to another file (R.string.link_other_files). */
+        OTHER_FILE,
+    }
 
     companion object {
         private val scheme = Regex("^([A-Za-z][A-Za-z0-9+.-]*):")
@@ -20,18 +30,15 @@ sealed interface LinkAction {
             if (match != null) {
                 return when (match.groupValues[1].lowercase()) {
                     "http", "https", "mailto" -> External(trimmed)
-                    else -> Refuse("That link scheme is blocked for safety.")
+                    else -> Refuse(Reason.SCHEME)
                 }
             }
             if (trimmed.startsWith("//")) {
-                return Refuse("That link scheme is blocked for safety.")
+                return Refuse(Reason.SCHEME)
             }
             // A shared file comes without access to the folder around it, so a
             // relative link has nothing to resolve against.
-            return Refuse(
-                "LeanDoc can't follow links to other files on Android. " +
-                    "Open that file from your file manager.",
-            )
+            return Refuse(Reason.OTHER_FILE)
         }
     }
 }

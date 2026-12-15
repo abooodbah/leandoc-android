@@ -28,6 +28,9 @@ sealed interface ReaderCommand {
     /** A sheet (android-host.js) opened or closed; back closes an open one. */
     data class Sheet(val open: Boolean) : ReaderCommand
 
+    /** The Language choice: "system", "en", "zh-CN" or "ja". */
+    data class SetLanguage(val language: String) : ReaderCommand
+
     companion object {
         private const val MAX_LINK = 8192
         private val TIMED_ACTIONS = setOf("find", "zoom", "theme", "resize", "scheme")
@@ -64,6 +67,8 @@ sealed interface ReaderCommand {
                     RenderFailed(it, message.optString("message").take(500))
                 }
                 "sheet" -> (message.opt("open") as? Boolean)?.let { Sheet(it) }
+                // A name from a later version follows the phone, as on the page.
+                "setLanguage" -> (message.opt("language") as? String)?.let { SetLanguage(InterfaceLanguage.settingName(it)) }
                 "timing" -> {
                     val action = message.optString("action")
                     val ms = message.opt("ms")

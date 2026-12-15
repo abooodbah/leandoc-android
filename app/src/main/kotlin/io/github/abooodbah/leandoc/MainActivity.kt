@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -38,6 +39,7 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -71,7 +73,12 @@ class MainActivity : Activity() {
             @Volatile var packageBytes: ByteArray?,
         ) : Shown
 
-        class Fallback(val name: String, val generation: Long, val report: String) : Shown
+        /**
+         * [report] gives the core's report, which is in English and which
+         * the page translates, or the app's own, written in the interface
+         * language each time it is sent.
+         */
+        class Fallback(val name: String, val generation: Long, val report: (Resources) -> String) : Shown
     }
 
     private lateinit var root: FrameLayout
@@ -93,6 +100,13 @@ class MainActivity : Activity() {
     private var theme = "system"
     private var readerView = "page"
     private var pageColor = "paper"
+    private var language = "system"
+
+    /** The app's own strings in the interface language. Read on the worker too. */
+    @Volatile private lateinit var strings: Resources
+
+    /** The page as loaded, with its language; in-page #anchors stay on it. */
+    private var pageUrl = ReaderAssets.PAGE_URL
 
     // While the page shows a sheet, back closes it instead of the app.
     private var sheetOpen = false
@@ -112,6 +126,9 @@ class MainActivity : Activity() {
         theme = prefs.getString(KEY_THEME, "system")?.takeIf { it in Themes.NAMES } ?: "system"
         readerView = prefs.getString(KEY_VIEW, "page") ?: "page"
         pageColor = if (prefs.getString(KEY_PAGE_COLOR, "paper") == "theme") "theme" else "paper"
+        // Settings from 0.3.0 have no language: the app follows the phone.
+        language = InterfaceLanguage.settingName(prefs.getString(KEY_LANGUAGE, null))
+        strings = localized()
 
         root = FrameLayout(this)
         setContentView(root)
@@ -125,7 +142,7 @@ class MainActivity : Activity() {
 
         val provider = WebView.getCurrentWebViewPackage()?.versionName
         if (!WebViewSupport.isSupported(provider)) {
-            showUnsupported(WebViewSupport.message(provider))
+            showUnsupported(webViewNeeded(provider))
             return
         }
         try {
@@ -133,7 +150,7 @@ class MainActivity : Activity() {
             phase("webview created")
         } catch (error: RuntimeException) {
             // Thrown when the WebView provider is missing or being updated.
-            showUnsupported(WebViewSupport.message(null))
+            showUnsupported(webViewNeeded(null))
         }
     }
 
@@ -231,26 +248,31 @@ class MainActivity : Activity() {
             input.use { DocumentReader.readLimited(it, DocumentReader.MAX_BYTES, size) }
         } catch (error: DocumentReader.TooLargeException) {
             val size = queryLong(uri, OpenableColumns.SIZE) ?: 0
-            return Shown.Fallback(name, generation, HostMessages.failureReport("too-large", DocumentReader.TOO_LARGE, size))
+            return failed(name, generation, HostMessages.CODE_TOO_LARGE, R.string.too_large, size)
         } catch (error: OutOfMemoryError) {
-            return Shown.Fallback(name, generation, HostMessages.failureReport("read-failed", OUT_OF_MEMORY, 0))
+            return failed(name, generation, HostMessages.CODE_OUT_OF_MEMORY, R.string.out_of_memory, 0)
         } catch (error: Exception) {
             // FileNotFoundException, SecurityException and other provider failures.
-            return Shown.Fallback(name, generation, HostMessages.failureReport("read-failed", CANNOT_READ, 0))
+            return failed(name, generation, HostMessages.CODE_READ_FAILED, R.string.cannot_read, 0)
         }
         val opened = try {
             DocCore.open(bytes, DocumentReader.MAX_BYTES)
         } catch (error: OutOfMemoryError) {
             null
-        } ?: return Shown.Fallback(name, generation, HostMessages.failureReport("read-failed", OUT_OF_MEMORY, bytes.size.toLong()))
+        } ?: return failed(name, generation, HostMessages.CODE_OUT_OF_MEMORY, R.string.out_of_memory, bytes.size.toLong())
         val report = String(opened.report, Charsets.UTF_8)
         val packageBytes = opened.packageBytes
         return if (packageBytes != null) {
             Shown.Document(name, generation, report, packageBytes)
         } else {
-            Shown.Fallback(name, generation, report)
+            Shown.Fallback(name, generation) { report }
         }
     }
+
+    private fun failed(name: String, generation: Long, code: String, message: Int, sourceBytes: Long): Shown =
+        Shown.Fallback(name, generation) { strings ->
+            HostMessages.failureReport(code, strings.getString(message), sourceBytes)
+        }
 
     private fun displayName(uri: Uri): String {
         val queried = try {
@@ -263,7 +285,7 @@ class MainActivity : Activity() {
         }
         return queried?.takeIf { it.isNotBlank() }
             ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-            ?: "Untitled.docx"
+            ?: strings.getString(R.string.untitled)
     }
 
     private fun queryLong(uri: Uri, column: String): Long? = try {
@@ -303,7 +325,8 @@ class MainActivity : Activity() {
         webView = view
         portPosted = false
         readerReady = false
-        view.loadUrl(ReaderAssets.PAGE_URL)
+        pageUrl = ReaderAssets.pageUrl(interfaceLanguage())
+        view.loadUrl(pageUrl)
     }
 
     private inner class ReaderClient : WebViewClient() {
@@ -326,7 +349,7 @@ class MainActivity : Activity() {
         // still tries to navigate is refused, except moving to an #anchor.
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
-            return !(url.substringBefore('#') == ReaderAssets.PAGE_URL && url.contains('#'))
+            return !(url.substringBefore('#') == pageUrl && url.contains('#'))
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
@@ -414,7 +437,7 @@ class MainActivity : Activity() {
                 setSheetOpen(false)
                 readerReady = true
                 phase("reader ready")
-                send(HostMessages.host(versionName()))
+                sendHost()
                 send(HostMessages.theme(theme, readerView, pageColor))
                 send(HostMessages.systemScheme(isNight()))
                 sendCurrentView()
@@ -445,7 +468,21 @@ class MainActivity : Activity() {
             is ReaderCommand.RenderFailed -> if (awaitingFirstRender) reportDrawn()
             is ReaderCommand.Timing -> Log.i(TIMING, "action ${command.action} ${command.ms} ms")
             is ReaderCommand.Sheet -> setSheetOpen(command.open)
+            is ReaderCommand.SetLanguage -> {
+                // The page has already switched. The app's own strings follow:
+                // its labels on the page, and a failure on screen is sent again.
+                language = command.language
+                prefs.edit().putString(KEY_LANGUAGE, language).apply()
+                strings = localized()
+                sendHost()
+                if (shown is Shown.Fallback) sendCurrentView()
+            }
         }
+    }
+
+    private fun sendHost() {
+        send(HostMessages.androidLabels(strings.getString(R.string.document_actions)))
+        send(HostMessages.host(versionName(), strings.getString(R.string.open_in_another_app), language, systemLanguage()))
     }
 
     private fun sendCurrentView() {
@@ -462,7 +499,7 @@ class MainActivity : Activity() {
                 send(HostMessages.document(current.generation, current.name, ReaderAssets.packageUrl(current.generation), current.report))
             }
             is Shown.Fallback -> {
-                send(HostMessages.fallback(current.generation, current.name, current.report))
+                send(HostMessages.fallback(current.generation, current.name, current.report(strings)))
                 if (awaitingFirstRender) reportDrawn()
             }
         }
@@ -521,7 +558,7 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(pick, REQUEST_OPEN)
         } catch (error: ActivityNotFoundException) {
-            send(HostMessages.status("This device has no file picker.", "error"))
+            send(HostMessages.status(strings.getString(R.string.no_file_picker), "error"))
         }
     }
 
@@ -543,7 +580,7 @@ class MainActivity : Activity() {
         } catch (error: RuntimeException) {
             // ActivityNotFoundException, or a SecurityException when this app
             // may not pass the grant on.
-            send(HostMessages.status("No other app on this device can open this file.", "warning"))
+            send(HostMessages.status(strings.getString(R.string.no_other_app), "warning"))
         }
     }
 
@@ -554,9 +591,15 @@ class MainActivity : Activity() {
                     Intent(Intent.ACTION_VIEW, Uri.parse(action.uri)).addCategory(Intent.CATEGORY_BROWSABLE),
                 )
             } catch (error: ActivityNotFoundException) {
-                send(HostMessages.status("No app on this device can open that link.", "warning"))
+                send(HostMessages.status(strings.getString(R.string.no_app_for_link), "warning"))
             }
-            is LinkAction.Refuse -> send(HostMessages.status(action.message, "warning"))
+            is LinkAction.Refuse -> {
+                val message = when (action.reason) {
+                    LinkAction.Reason.SCHEME -> R.string.link_scheme_blocked
+                    LinkAction.Reason.OTHER_FILE -> R.string.link_other_files
+                }
+                send(HostMessages.status(strings.getString(message), "warning"))
+            }
             LinkAction.Ignore -> Unit
         }
     }
@@ -597,6 +640,34 @@ class MainActivity : Activity() {
             super.onBackPressed()
         }
     }
+
+    // Language
+
+    /**
+     * The language Android picks for the app from the phone's languages, as
+     * the page names it: "zh-CN" when values-zh-rCN applies (zh-CN, zh-SG,
+     * zh-Hans, zh), "ja" when values-ja applies, otherwise "en". The
+     * activity's own resources are never given the chosen language, so they
+     * keep following the phone.
+     */
+    private fun systemLanguage(): String = resources.getString(R.string.interface_language)
+
+    private fun interfaceLanguage(): String = InterfaceLanguage.resolve(language, systemLanguage())
+
+    /** Resources for the app's own strings in the chosen language, or the phone's. */
+    private fun localized(): Resources {
+        if (language == "system") return resources
+        val config = Configuration(resources.configuration)
+        config.setLocale(Locale.forLanguageTag(language))
+        return createConfigurationContext(config).resources
+    }
+
+    private fun webViewNeeded(provider: String?): String =
+        strings.getString(
+            R.string.webview_needed,
+            WebViewSupport.MINIMUM_MAJOR,
+            WebViewSupport.found(provider) ?: strings.getString(R.string.webview_none),
+        )
 
     // Window
 
@@ -658,6 +729,7 @@ class MainActivity : Activity() {
         const val KEY_THEME = "theme"
         const val KEY_VIEW = "view"
         const val KEY_PAGE_COLOR = "pageColor"
+        const val KEY_LANGUAGE = "language"
         const val STATE_URI = "document"
         const val REQUEST_OPEN = 1
 
@@ -670,10 +742,5 @@ class MainActivity : Activity() {
             "application/msword",
             "application/octet-stream",
         )
-
-        const val CANNOT_READ =
-            "LeanDoc could not read this file. The app that shared it may have " +
-                "withdrawn access. Open it again from that app."
-        const val OUT_OF_MEMORY = "LeanDoc ran out of memory while reading this file."
     }
 }

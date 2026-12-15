@@ -46,6 +46,9 @@ object ReaderAssets {
 
     fun packageUrl(generation: Long): String = "$ORIGIN$PACKAGE_PREFIX$generation$PACKAGE_NAME"
 
+    /** The page in [language] ("en", "zh-CN" or "ja") from its first paint. */
+    fun pageUrl(language: String): String = "$PAGE_URL?lang=$language"
+
     /** What to serve for [url], or null when the request must be blocked. */
     fun route(url: String): Route? {
         if (!url.startsWith("$ORIGIN/")) return null

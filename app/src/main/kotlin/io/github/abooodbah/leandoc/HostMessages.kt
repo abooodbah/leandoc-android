@@ -9,15 +9,38 @@ import org.json.JSONObject
  */
 object HostMessages {
     const val TAB = 1
-    const val EDITOR_LABEL = "Open in another app"
 
-    fun host(version: String): String = JSONObject()
+    // Codes for the failures the app finds before the core runs. The page
+    // shows a report's sentence in Chinese or Japanese by its code when the
+    // sentence is not one of the desktop's, and the desktop's "too-large"
+    // and "read-failed" sentences are not the app's (256 MB; no advice). The
+    // page has no sentence for these codes, so it shows the app's own,
+    // already in the interface language.
+    const val CODE_TOO_LARGE = "android-too-large"
+    const val CODE_READ_FAILED = "android-read-failed"
+    const val CODE_OUT_OF_MEMORY = "android-out-of-memory"
+
+    /**
+     * [editorLabel] is shown as it is (android-host.js). [language] is the
+     * saved setting ("system", "en", "zh-CN" or "ja") and [systemLanguage]
+     * the language Android picked for the app, which System follows.
+     */
+    fun host(version: String, editorLabel: String, language: String, systemLanguage: String): String = JSONObject()
         .put("type", "host")
         .put("platform", "android")
         .put("version", version)
-        .put("editor", JSONObject().put("kind", "app").put("label", EDITOR_LABEL))
+        .put("editor", JSONObject().put("kind", "app").put("label", editorLabel))
         .put("tabs", false)
+        .put("language", language)
+        .put("systemLanguage", systemLanguage)
         .toString()
+
+    /**
+     * For android-host.js, which keeps it: the labels it adds to the page
+     * that the desktop has no words for, in the interface language.
+     */
+    fun androidLabels(actions: String): String =
+        "{\"type\":\"androidLabels\",\"actions\":${JSONObject.quote(actions)}}"
 
     fun theme(theme: String, view: String, pageColor: String = "paper"): String = JSONObject()
         .put("type", "theme").put("theme", theme).put("view", view).put("pageColor", pageColor).toString()

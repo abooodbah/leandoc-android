@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Japanese from desktop LeanDoc 0.4.0 (assets/fidelity.js), word for
+     word, for the app's strings whose English the desktop translates. -->
+<resources>
+    <string name="out_of_memory">このファイルの読み取り中に LeanDoc のメモリが不足しました。</string>
+</resources>
