@@ -1,0 +1,97 @@
+[
+  {
+    "name": "Do not serve the equation code",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/ReaderAssets.kt",
+    "old": "        \"/math.js\" to \"text/javascript\",\n",
+    "new": ""
+  },
+  {
+    "name": "Do not serve the equation code",
+    "suite": "device",
+    "tests": "EquationTest",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/ReaderAssets.kt",
+    "old": "        \"/math.js\" to \"text/javascript\",\n",
+    "new": ""
+  },
+  {
+    "name": "Draw no equation in place of its marker",
+    "suite": "device",
+    "tests": "EquationTest",
+    "file": "app/src/main/assets/reader/reader.js",
+    "old": "      window.LeanDocMath.place(nodes, trees);",
+    "new": ""
+  },
+  {
+    "name": "Keep a kept paragraph whole on a fresh page",
+    "suite": "device",
+    "tests": "PageBreakTest",
+    "file": "app/src/main/assets/reader/reader.js",
+    "old": "(!freshPage && !exact && /(^|\\s)ld-keep-lines(\\s|$)/.test(paragraph.className))",
+    "new": "(!exact && /(^|\\s)ld-keep-lines(\\s|$)/.test(paragraph.className))"
+  },
+  {
+    "name": "Run on past a column break in one column",
+    "suite": "device",
+    "tests": "PageBreakTest",
+    "file": "app/src/main/assets/reader/fixups.js",
+    "old": "    stats.columnBreakPages = columnBreaksAsPages(doc.documentPart && doc.documentPart.body);",
+    "new": "    stats.columnBreakPages = 0;"
+  },
+  {
+    "name": "Mark no table row Word started a page at",
+    "suite": "device",
+    "tests": "PageBreakTest",
+    "file": "app/src/main/assets/reader/fixups.js",
+    "old": "  var SAVED_ROW = \"ld-saved-row\";",
+    "new": "  var SAVED_ROW = \"ld-not-a-saved-row\";"
+  },
+  {
+    "name": "Split no page of a long document",
+    "suite": "device",
+    "tests": "PageBreakTest",
+    "file": "app/src/main/assets/reader/reader.js",
+    "old": "  var TALL_PAGE = 1.25;",
+    "new": "  var TALL_PAGE = 1000;"
+  },
+  {
+    "name": "Keep an a:graphic left without its data",
+    "suite": "device",
+    "tests": "PageBreakTest",
+    "file": "app/src/main/cpp/core/Word.cpp",
+    "old": "            return !ElementChild(element, Ns::A, \"graphicData\");",
+    "new": "            return false;"
+  },
+  {
+    "name": "Leave a picture's compatibility block to docx-preview",
+    "suite": "device",
+    "tests": "ReaderTest",
+    "file": "app/src/main/cpp/core/Word.cpp",
+    "old": "                const bool inPicture = name.Is(Ns::Pic, \"pic\");",
+    "new": "                const bool inPicture = false;"
+  },
+  {
+    "name": "Do not convert an .odt",
+    "suite": "device",
+    "tests": "OpenDocumentTest",
+    "file": "app/src/main/cpp/core/DocCore.cpp",
+    "old": "                } else if (kind == FileKind::Odt && zip.ValidateEntries(failure)) {",
+    "new": "                } else if (false) {"
+  },
+  {
+    "name": "Offer page view for an .odt",
+    "suite": "device",
+    "tests": "OpenDocumentTest",
+    "file": "app/src/main/assets/reader/reader.js",
+    "old": "current.report.kind === \"odt\";",
+    "new": "current.report.kind === \"none\";"
+  },
+  {
+    "name": "Hide the version in the settings",
+    "suite": "device",
+    "tests": "ThemeTest",
+    "file": "app/src/main/assets/reader/reader.js",
+    "old": "    elements.settingsVersion.hidden = !VERSION_PATTERN.test(host.version);",
+    "new": "    elements.settingsVersion.hidden = true;"
+  }
+]

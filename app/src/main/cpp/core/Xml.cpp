@@ -43,6 +43,16 @@ constexpr UriEntry kNamespaces[] = {
     {"http://schemas.openxmlformats.org/package/2006/content-types", Ns::Ct},
     {"http://schemas.openxmlformats.org/package/2006/metadata/core-properties", Ns::Cp},
     {"http://purl.org/dc/elements/1.1/", Ns::Dc},
+    {"urn:oasis:names:tc:opendocument:xmlns:office:1.0", Ns::Office},
+    {"urn:oasis:names:tc:opendocument:xmlns:style:1.0", Ns::Style},
+    {"urn:oasis:names:tc:opendocument:xmlns:text:1.0", Ns::Text},
+    {"urn:oasis:names:tc:opendocument:xmlns:table:1.0", Ns::Table},
+    {"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", Ns::Draw},
+    {"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0", Ns::Fo},
+    {"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0", Ns::Svg},
+    {"http://www.w3.org/1999/xlink", Ns::Xlink},
+    {"urn:oasis:names:tc:opendocument:xmlns:script:1.0", Ns::Script},
+    {"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0", Ns::Manifest},
 };
 
 class StringWriter final : public pugi::xml_writer {

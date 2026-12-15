@@ -50,12 +50,12 @@ const char* FileKindName(FileKind kind);  // "docx", "legacy-doc", ...
 // display wording lives in one table in the core (FeatureLabel) so the
 // fidelity bar, the CLI, and the tests agree.
 enum class Feature {
-    // Content LeanDoc does not display in v0.1. Reported in the fidelity bar
-    // as "not displayed". Text boxes, equations, and shapes count only in the
-    // forms the reader's docx-preview does not draw; the rules and evidence
-    // are beside FeatureIsNotDisplayed() in DocCore.cpp.
+    // Content LeanDoc does not display. Reported in the fidelity bar as "not
+    // displayed". Text boxes, equations, and shapes count only in the forms
+    // the reader does not draw; the rules and evidence are beside
+    // FeatureIsNotDisplayed() in DocCore.cpp.
     TextBox,          // wps:txbx without a drawn VML fallback, v:textbox docx-preview skips
-    Equation,         // top-level m:oMath, m:oMathPara docx-preview cannot render fully
+    Equation,         // top-level m:oMath, m:oMathPara the reader cannot draw
     Chart,            // c:chart references
     SmartArt,         // dgm:relIds
     Shape,            // wps:wsp / v:shape / locked canvas etc. without a picture, not drawn
@@ -109,8 +109,9 @@ struct DocumentProperties {
 
 struct OpenResult {
     // True when the core read the file without an error. Recognised kinds the
-    // reader does not render (legacy-doc, encrypted-ooxml, rtf, odt) are ok
-    // with an empty package; not-a-document is never ok.
+    // reader does not render (legacy-doc, encrypted-ooxml, rtf) are ok
+    // with an empty package; not-a-document is never ok. An odt is converted
+    // to a WordprocessingML package and sanitized like a docx.
     bool ok = false;
     // Stable error code for hosts and tests: "too-large", "not-a-zip",
     // "corrupt-zip", "too-many-entries", "part-too-large",
@@ -129,6 +130,11 @@ struct OpenResult {
     std::string sanitizedPackage;
 
     std::vector<FeatureCount> features;  // only features with count > 0
+    // Equations the reader draws: each one sits in a numbered carrier run of
+    // the sanitized package (see AnalyzeStory in Word.cpp and
+    // assets/math.js). The reader loads its equation code only when this is
+    // more than 0. Equations it cannot draw are counted in features instead.
+    std::uint32_t equations = 0;
     std::vector<OutlineEntry> outline;
     DocumentProperties properties;
 };
@@ -154,6 +160,7 @@ bool IsSupportedDocumentPath(const std::filesystem::path& path);
 //  "features":[{"code":str,"count":num,"notDisplayed":bool,
 //               "singular":str,"plural":str}],
 //  "outline":[{"level":num,"text":str,"paragraph":num}],
+//  "equations":num,
 //  "properties":{"title":str,"creator":str,"rightToLeft":bool}}
 std::string ReportToJson(const OpenResult& result);
 

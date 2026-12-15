@@ -1,8 +1,8 @@
 #pragma once
 
 // Internal to the core: hardened XML parsing and namespace resolution.
-// OOXML prefixes are conventional, not fixed, so every element and attribute
-// is identified by its namespace URI and local name.
+// OOXML and OpenDocument prefixes are conventional, not fixed, so every
+// element and attribute is identified by its namespace URI and local name.
 
 #include <cstring>
 #include <string>
@@ -42,6 +42,17 @@ enum class Ns : unsigned char {
     Ct,     // package content types
     Cp,     // core properties
     Dc,     // Dublin Core elements
+    // OpenDocument (ODF 1.0 to 1.3 use the same URIs).
+    Office,    // office:
+    Style,     // style:
+    Text,      // text:
+    Table,     // table:
+    Draw,      // draw:
+    Fo,        // fo: (XSL-FO compatible properties)
+    Svg,       // svg: (SVG compatible attributes)
+    Xlink,     // xlink:
+    Script,    // script:
+    Manifest,  // manifest: (META-INF/manifest.xml)
 };
 
 Ns NamespaceFromUri(std::string_view uri);

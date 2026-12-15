@@ -152,9 +152,46 @@
       "A rectangle:",
       "",
       "Inline: after.",
+      "More:",
+      "Linked",
       "The end."
     ],
-    "purpose": "Text boxes, a shape, and equations that docx-preview 0.4.1 draws, so the core reports nothing as not displayed."
+    "purpose": "Text boxes, a shape, and equations that LeanDoc draws, so the core reports nothing as not displayed."
+  },
+  "features/equations.docx": {
+    "kind": "docx",
+    "ok": true,
+    "errorCode": "",
+    "features": {},
+    "rightToLeft": false,
+    "outline": [
+      [
+        1,
+        "Equations",
+        0
+      ]
+    ],
+    "text": [
+      "Equations",
+      "Accent:",
+      "Bar:",
+      "Border box:",
+      "Delimiters:",
+      "Equation array:",
+      "Fractions:",
+      "Function:",
+      "Group character:",
+      "Limits:",
+      "Matrix:",
+      "N-ary:",
+      "Phantom:",
+      "Radicals:",
+      "Scripts:",
+      "",
+      "Text box:",
+      "The end."
+    ],
+    "purpose": "One equation of each Office Math object, drawn by the reader as MathML, so the core reports nothing as not displayed."
   },
   "features/headers-footers.docx": {
     "kind": "docx",
@@ -1813,10 +1850,16 @@
     "text": [
       "Malformed equation",
       "Text before the equation.",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
       "[Equation]",
       "Text after the equation."
     ],
-    "purpose": "An equation docx-preview 0.4.1 throws on (m:d without m:dPr). The document must still render, with a marker where the equation was."
+    "purpose": "Equations missing a property or argument element, which made docx-preview 0.4.1 stop the whole document; the reader draws them. One equation with an element outside Office Math keeps its marker, and the document renders."
   },
   "features/mixed-direction.docx": {
     "kind": "docx",
@@ -1867,7 +1910,7 @@
       "A shape:",
       "The end."
     ],
-    "purpose": "One of each not-displayed feature in a form docx-preview 0.4.1 does not draw: text box, equation, chart, SmartArt, and shape, for the fidelity bar."
+    "purpose": "One of each not-displayed feature in a form LeanDoc does not draw: text box, equation (one holding a field), chart, SmartArt, and shape, for the fidelity bar."
   },
   "features/notes-superscript.docx": {
     "kind": "docx",
@@ -2040,7 +2083,55 @@
     "ok": true,
     "errorCode": "",
     "features": {},
-    "purpose": "A ZIP whose mimetype entry names ODF text."
+    "outline": [],
+    "text": [],
+    "purpose": "A ZIP whose mimetype entry names ODF text, with no body: an empty document."
+  },
+  "kinds/opendocument.odt": {
+    "kind": "odt",
+    "ok": true,
+    "errorCode": "",
+    "features": {},
+    "outline": [
+      [
+        1,
+        "Quarterly notes",
+        0
+      ],
+      [
+        2,
+        "Lists",
+        4
+      ],
+      [
+        2,
+        "Table",
+        10
+      ]
+    ],
+    "text": [
+      "Quarterly notes",
+      "Plain words, bold words, italic words, and underlined words.",
+      "A named style: strong text.",
+      "Centered line.",
+      "Lists",
+      "First bullet",
+      "Second bullet",
+      "Nested bullet",
+      "Step one",
+      "Step two",
+      "Table",
+      "Name",
+      "Value",
+      "Alpha",
+      "1",
+      "Spans two columns",
+      "A picture:",
+      "A link: Example site.",
+      "A sentence with a footnote.",
+      "Three spaces, a tab, and a break."
+    ],
+    "purpose": "OpenDocument text: headings, run styles, a centered paragraph, bullet and numbered lists, a table with a spanned cell, a picture, a link, a footnote."
   },
   "kinds/plain.rtf": {
     "kind": "rtf",
@@ -2248,6 +2339,32 @@
     "errorCode": "too-many-entries",
     "features": {},
     "purpose": "5,000 extra empty entries, past the 4,096 entry limit."
+  },
+  "security/odt-unsafe.odt": {
+    "kind": "odt",
+    "ok": true,
+    "errorCode": "",
+    "features": {
+      "comments": 1,
+      "external-content": 1,
+      "macros": 1,
+      "ole-object": 1,
+      "remote-image": 1,
+      "shape": 1,
+      "tracked-changes": 2
+    },
+    "outline": [],
+    "text": [
+      "An OpenDocument file with content LeanDoc never runs or fetches.",
+      "Kept text and inserted words.",
+      "Remote picture:",
+      "Links: File link, Script link, Web link.",
+      "Commented text.",
+      "An object:",
+      "A shape:",
+      "Cached section text."
+    ],
+    "purpose": "OpenDocument with a Basic macro and an event script, a deleted and an inserted tracked change, a remote picture, file and script links, a comment, an embedded chart object, a shape, and a section linked to another file."
   },
   "security/ole.docx": {
     "kind": "docx",

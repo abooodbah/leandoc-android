@@ -22,6 +22,8 @@ struct FeatureTally {
     std::array<std::uint32_t, kFeatureCount> counts{};
     // w:commentReference occurrences, used when no comments part exists.
     std::uint32_t commentReferences = 0;
+    // Carrier runs left in the sanitized story parts (OpenResult::equations).
+    std::uint32_t drawnEquations = 0;
 
     void Add(Feature feature, std::uint32_t amount = 1) {
         auto& slot = counts[static_cast<std::size_t>(feature)];
@@ -44,11 +46,19 @@ using ExternalIds = std::unordered_set<std::string>;
 
 // Counts every feature in one story part (document, header, footer,
 // footnotes, endnotes). Content inside mc:Fallback is not counted because it
-// repeats the content of its mc:Choice.
-void AnalyzeStory(
+// repeats the content of its mc:Choice. Also rewrites the part's equations,
+// those in mc:Fallback too: one the reader cannot draw becomes an
+// "[Equation]" marker; every other one moves into a numbered carrier run
+// (see assets/math.js). Carriers already in the part are unwrapped first.
+// Returns how many carrier runs it wrote.
+std::uint32_t AnalyzeStory(
     pugi::xml_document& document,
     const ExternalIds& externalIds,
     FeatureTally& tally);
+
+// The carrier runs AnalyzeStory wrote that are left in a part, counted after
+// sanitizing (FeatureTally::drawnEquations, OpenResult::equations).
+std::uint32_t CountCarriers(pugi::xml_document& document);
 
 // Counts elements with this namespace and local name anywhere in the part.
 std::uint32_t CountElements(pugi::xml_document& document, Ns ns, const char* local);

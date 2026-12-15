@@ -5,7 +5,7 @@ project(leandoc C CXX)
 # see third_party/README.md for the commit.
 add_library(leandoc SHARED
     leandoc_jni.cpp
-    core/Cfb.cpp core/DocCore.cpp core/Links.cpp
+    core/Cfb.cpp core/DocCore.cpp core/Links.cpp core/Odt.cpp
     core/Word.cpp core/Xml.cpp core/Zip.cpp
     miniz/miniz.c
     pugixml/pugixml.cpp)

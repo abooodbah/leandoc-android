@@ -7,6 +7,7 @@
     window.webkit.messageHandlers.leandoc;
   var Fixups = window.LeanDocFixups;
   var Wording = window.LeanDocText;
+  var Strings = Wording && Wording.strings;
   var systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
   var root = document.documentElement;
   var elements = {
@@ -42,6 +43,26 @@
     status: document.getElementById("statusToast"),
     tabStrip: document.getElementById("tabStrip"),
     settingsButton: document.getElementById("settingsButton"),
+    settingsLanguage: document.getElementById("settingsLanguage"),
+    settingsUpdateCheck: document.getElementById("settingsUpdateCheck"),
+    settingsUpdates: document.getElementById("settingsUpdates"),
+    settingsVersion: document.getElementById("settingsVersion"),
+    updateBar: document.getElementById("updateBar"),
+    updateCommand: document.getElementById("updateCommand"),
+    updateCommandText: document.getElementById("updateCommandText"),
+    updateDismiss: document.getElementById("updateDismiss"),
+    updateOpen: document.getElementById("updateOpen"),
+    updateText: document.getElementById("updateText"),
+    firstRunPanel: document.getElementById("firstRunPanel"),
+    firstRunUpdate: document.getElementById("firstRunUpdate"),
+    firstRunDefault: document.getElementById("firstRunDefault"),
+    firstRunUpdateCheck: document.getElementById("firstRunUpdateCheck"),
+    firstRunDefaultApp: document.getElementById("firstRunDefaultApp"),
+    firstRunSave: document.getElementById("firstRunSave"),
+    firstRunLater: document.getElementById("firstRunLater"),
+    firstRunNever: document.getElementById("firstRunNever"),
+    settingsDefaultApp: document.getElementById("settingsDefaultApp"),
+    settingsDefaultAppButton: document.getElementById("settingsDefaultAppButton"),
     settingsClose: document.getElementById("settingsClose"),
     settingsPanel: document.getElementById("settingsPanel"),
     settingsZoomFit: document.getElementById("settingsZoomFit"),
@@ -60,9 +81,6 @@
     zoomValue: document.getElementById("zoomValue")
   };
 
-  var EMPTY_TITLE = "Read Word documents without opening an office suite.";
-  var EMPTY_MESSAGE = "Open a .docx file to read it here. LeanDoc does not run " +
-    "macros or fetch anything the document points to.";
   var ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   var MAX_MATCHES = 5000;
 
@@ -70,6 +88,9 @@
   var isMac = /Mac/.test(navigator.platform || "");
   var currentTheme = "system";
   var currentView = "page";
+  // The view the user chose (or the host saved). An OpenDocument file is
+  // shown in the reading view without changing it.
+  var userView = "page";
   var tabs = [];
   var activeTabId = null;
   var focusTabAfterRender = false;
@@ -113,6 +134,41 @@
   var RESIZE_SETTLE_MS = 150;
   var wheelTotal = 0;
   var settingsReturnFocus = null;
+  // The interface language, from the tables in fidelity.js. A host opens
+  // reader.html?lang=<language> so the first paint is already translated;
+  // its host message then brings the saved setting and the system language.
+  var languageSetting = "system";
+  var hostSystemLanguage = "";
+  var hostSavesLanguage = false;
+  var language = startLanguage();
+  // What the state pane, the line under the file name, and the recent list
+  // show, kept so a change of language can write them again.
+  var stateView = null;
+  var identityView = null;
+  var recentEntries = [];
+  var hostEditorName = "";
+
+  function startLanguage() {
+    var requested = "";
+    try {
+      requested = new URLSearchParams(window.location.search).get("lang") || "";
+    } catch (_error) {
+      requested = "";
+    }
+    if (!Strings) {
+      return "en";
+    }
+    return Strings.languages.indexOf(requested) >= 0
+      ? requested
+      : Strings.resolve("system", navigator.language);
+  }
+
+  function t(key, values) {
+    if (!Strings) {
+      return key === "status.rendererMissing" ? "LeanDoc could not load its document renderer." : key;
+    }
+    return Strings.text(language, key, values);
+  }
 
   function post(message) {
     var text = JSON.stringify(message);
@@ -202,12 +258,11 @@
       root.setAttribute("data-theme", currentTheme);
     }
     // The dot has one fixed colour per theme (.theme-swatch in the CSS).
-    elements.themeLabel.textContent = titleCase(currentTheme);
+    elements.themeLabel.textContent = t("theme." + currentTheme);
     elements.themeSwatch.dataset.swatch = currentTheme;
     var name = themeDisplayName(currentTheme);
-    elements.themeButton.setAttribute("aria-label",
-      "Theme: " + name + ". Activate to change theme.");
-    elements.themeButton.title = shortcut("Theme: " + name + " (Ctrl+Shift+T)");
+    elements.themeButton.setAttribute("aria-label", t("theme.buttonLabel", { name: name }));
+    elements.themeButton.title = shortcut(t("theme.buttonTitle", { name: name }));
     updateSettingsPanel();
     updatePageColorStyle();
   }
@@ -258,15 +313,11 @@
       (theme.length ? " #docBody .docx { " + theme.join("; ") + "; }" : "");
   }
 
-  function titleCase(name) {
-    return name.charAt(0).toUpperCase() + name.slice(1);
-  }
-
   // "Dusk", or "System (Dark)", so the name never depends on the dot's colour.
   function themeDisplayName(theme) {
     return theme === "system"
-      ? "System (" + (systemTheme.matches ? "Dark" : "Light") + ")"
-      : titleCase(theme);
+      ? t("theme.systemShown", { theme: t(systemTheme.matches ? "theme.dark" : "theme.light") })
+      : t("theme." + theme);
   }
 
   function cycleTheme() {
@@ -288,7 +339,7 @@
         button.textContent = label;
       });
     elements.editorButton.hidden = !label;
-    elements.editorButton.title = label ? shortcut(label + " (Ctrl+Shift+E)") : "";
+    elements.editorButton.title = label ? shortcut(t("editor.title", { label: label })) : "";
     elements.fidelityEditor.hidden = !label;
     var fallback = elements.statePane.dataset.state === "fallback";
     elements.stateEditorButton.hidden = !label || !fallback;
@@ -298,29 +349,269 @@
   }
 
   function updateShortcutTitles() {
-    elements.openButton.title = shortcut("Open a document (Ctrl+O)");
-    elements.settingsButton.title = shortcut("Settings and shortcuts (Ctrl+/)");
-    elements.viewPage.title = shortcut("Page view (Ctrl+Shift+V)");
-    elements.viewReading.title = shortcut("Reading view (Ctrl+Shift+V)");
-    elements.zoomIn.title = shortcut("Zoom in (Ctrl++)");
-    elements.zoomOut.title = shortcut("Zoom out (Ctrl+-)");
-    elements.findInput.title = shortcut("Find in document (Ctrl+F, F3)");
+    elements.openButton.title = shortcut(t("open.title"));
+    elements.settingsButton.title = shortcut(t("settings.buttonTitle"));
+    elements.viewPage.title = pageViewUnavailable() ? t("view.pageWordOnly") : shortcut(t("view.pageTitle"));
+    elements.viewReading.title = shortcut(t("view.readingTitle"));
+    elements.zoomIn.title = shortcut(t("zoom.inTitle"));
+    elements.zoomOut.title = shortcut(t("zoom.outTitle"));
+    elements.findInput.title = shortcut(t("find.title"));
     applyTheme(currentTheme);
     updateEditorButtons();
     updateZoomLabel(effectiveZoom());
   }
 
+  // The update check (docs/update-check.md). The host sends updateCheck
+  // only where the check exists (not in a Store install), and an update
+  // message only when the check is on and found a newer release.
+  var updateCheck = { available: false, enabled: false };
+  var pendingUpdate = null;
+  var VERSION_PATTERN = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+
+  function receiveUpdateCheck(data) {
+    var check = data && typeof data.updateCheck === "object" ? data.updateCheck : null;
+    updateCheck.available = !!check && check.available === true;
+    updateCheck.enabled = updateCheck.available && check.enabled === true;
+    elements.settingsUpdates.hidden = !updateCheck.available;
+    elements.settingsUpdateCheck.checked = updateCheck.enabled;
+    if (!updateCheck.enabled) {
+      forgetUpdate();
+    } else {
+      dropFirstRunUpdatePart();
+    }
+  }
+
+  // With the check off there is no notice, whatever a check found earlier.
+  function forgetUpdate() {
+    if (pendingUpdate) {
+      pendingUpdate = null;
+      renderUpdate();
+    }
+  }
+
+  function renderVersion() {
+    elements.settingsVersion.hidden = !VERSION_PATTERN.test(host.version);
+    elements.settingsVersion.textContent = elements.settingsVersion.hidden
+      ? "" : t("settings.version", { version: host.version });
+  }
+
+  function receiveUpdate(data) {
+    var version = typeof data.version === "string" ? data.version : "";
+    if (!VERSION_PATTERN.test(version) || !updateCheck.enabled) {
+      return;
+    }
+    var command = typeof data.command === "string" && data.command.length <= 80 ? data.command : "";
+    var announceIt = !pendingUpdate || pendingUpdate.version !== version;
+    pendingUpdate = { version: version, command: command };
+    renderUpdate();
+    if (announceIt) {
+      announce(t("update.available", { version: version }));
+    }
+  }
+
+  function renderUpdate() {
+    elements.updateBar.hidden = !pendingUpdate;
+    if (!pendingUpdate) {
+      return;
+    }
+    elements.updateText.textContent = t("update.available", { version: pendingUpdate.version });
+    elements.updateCommand.hidden = !pendingUpdate.command;
+    elements.updateCommandText.textContent = pendingUpdate.command;
+    elements.updateOpen.hidden = !!pendingUpdate.command;
+    placeSettingsPanel();
+  }
+
+  function dismissUpdate() {
+    if (!pendingUpdate) {
+      return;
+    }
+    var hadFocus = elements.updateBar.contains(document.activeElement);
+    post({ type: "dismissUpdate", version: pendingUpdate.version });
+    pendingUpdate = null;
+    renderUpdate();
+    if (hadFocus) {
+      elements.settingsButton.focus({ preventScroll: true });
+    }
+  }
+
+  // The default app button and the first-run panel. The host offers the
+  // button only where LeanDoc is registered for Word documents, and sends
+  // firstRun once, after the first page; the page never takes the focus for
+  // it and posts the answer. Only Save applies the ticked choices.
+  var defaultAppAvailable = false;
+  var firstRunState = "none";
+
+  function receiveDefaultApp(data) {
+    defaultAppAvailable = !!data.defaultApp && typeof data.defaultApp === "object" &&
+      data.defaultApp.available === true;
+    elements.settingsDefaultApp.hidden = !defaultAppAvailable;
+  }
+
+  // The update part only asks to turn the check on, so it is left out
+  // while the check is on: unticked there, it would contradict Settings.
+  function receiveFirstRun(data) {
+    if (firstRunState !== "none") {
+      return;
+    }
+    var updatePart = data.updateCheck === true && updateCheck.available && !updateCheck.enabled;
+    var defaultPart = data.defaultApp === true && defaultAppAvailable;
+    if (!updatePart && !defaultPart) {
+      return;
+    }
+    firstRunState = "showing";
+    elements.firstRunUpdate.hidden = !updatePart;
+    elements.firstRunDefault.hidden = !defaultPart;
+    elements.firstRunUpdateCheck.checked = false;
+    elements.firstRunDefaultApp.checked = false;
+    elements.firstRunPanel.hidden = false;
+    placeSettingsPanel();
+    announce(t("first.announce"));
+  }
+
+  function answerFirstRun(choice) {
+    if (firstRunState !== "showing") {
+      return;
+    }
+    firstRunState = "answered";
+    if (choice === "save") {
+      if (!elements.firstRunUpdate.hidden && elements.firstRunUpdateCheck.checked) {
+        updateCheck.enabled = true;
+        elements.settingsUpdateCheck.checked = true;
+        post({ type: "setUpdateCheck", enabled: true });
+      }
+      if (!elements.firstRunDefault.hidden && elements.firstRunDefaultApp.checked) {
+        post({ type: "openDefaultApps" });
+      }
+    }
+    post({ type: "firstRunAnswer", choice: choice });
+    closeFirstRun();
+  }
+
+  function closeFirstRun() {
+    var hadFocus = elements.firstRunPanel.contains(document.activeElement);
+    elements.firstRunPanel.hidden = true;
+    placeSettingsPanel();
+    if (hadFocus) {
+      elements.settingsButton.focus({ preventScroll: true });
+    }
+  }
+
+  // The update check was turned on while the panel is open, in Settings or
+  // by another process: the update part has nothing left to ask. A panel
+  // left with nothing to ask closes, with no answer to post.
+  function dropFirstRunUpdatePart() {
+    if (firstRunState !== "showing" || elements.firstRunUpdate.hidden) {
+      return;
+    }
+    if (elements.firstRunDefault.hidden) {
+      firstRunState = "closed";
+      closeFirstRun();
+      return;
+    }
+    var hadFocus = elements.firstRunUpdate.contains(document.activeElement);
+    elements.firstRunUpdate.hidden = true;
+    elements.firstRunUpdateCheck.checked = false;
+    placeSettingsPanel();
+    if (hadFocus) {
+      elements.firstRunDefaultApp.focus({ preventScroll: true });
+    }
+  }
+
   function receiveHost(data) {
     host.platform = String(data.platform || "");
     host.version = String(data.version || "");
+    renderVersion();
+    receiveUpdateCheck(data);
+    receiveDefaultApp(data);
     var editor = data.editor && typeof data.editor === "object" ? data.editor : {};
     host.editorKind = String(editor.kind || "");
-    host.editorLabel = Wording.editorActionLabel(editor.label);
+    hostEditorName = typeof editor.label === "string" ? editor.label : "";
+    host.editorLabel = Wording.editorActionLabel(hostEditorName, language);
     host.tabs = data.tabs === true;
     isMac = host.platform === "macos" || (!host.platform && isMac);
     root.dataset.platform = host.platform;
+    // A host that saves the language sends the setting and the system
+    // language. An older one sends neither: the page keeps the language it
+    // started in and offers no choice that could not be saved.
+    hostSavesLanguage = typeof data.language === "string";
+    elements.settingsLanguage.hidden = !hostSavesLanguage;
+    if (hostSavesLanguage && Strings) {
+      languageSetting = Strings.normalizeSetting(data.language);
+      hostSystemLanguage = typeof data.systemLanguage === "string" ? data.systemLanguage : "";
+      var shown = Strings.resolve(languageSetting, systemLanguageTag());
+      if (shown !== language) {
+        language = shown;
+        translatePage();
+        return;
+      }
+    }
     updateShortcutTitles();
     renderTabs();
+    updateSettingsPanel();
+  }
+
+  function systemLanguageTag() {
+    return hostSystemLanguage || navigator.language || "";
+  }
+
+  function chooseLanguage(setting) {
+    if (!Strings) {
+      return;
+    }
+    languageSetting = Strings.normalizeSetting(setting);
+    post({ type: "setLanguage", language: languageSetting });
+    var shown = Strings.resolve(languageSetting, systemLanguageTag());
+    if (shown !== language) {
+      language = shown;
+      translatePage();
+    }
+  }
+
+  // The strings reader.html marks with data-i18n and data-i18n-<attribute>.
+  // At start this is all a non-English page needs: nothing else is drawn yet,
+  // and start-up writes the theme, titles, and zoom label after it.
+  function translateMarked() {
+    root.lang = language;
+    document.querySelectorAll("[data-i18n]").forEach(function (node) {
+      node.textContent = t(node.getAttribute("data-i18n"));
+    });
+    ["title", "aria-label", "placeholder"].forEach(function (name) {
+      document.querySelectorAll("[data-i18n-" + name + "]").forEach(function (node) {
+        node.setAttribute(name, t(node.getAttribute("data-i18n-" + name)));
+      });
+    });
+  }
+
+  // Writes every string on the page in the current language: the marked
+  // strings of reader.html, then everything the page wrote itself. It runs
+  // at start only when the language is not English, and on each change.
+  function translatePage() {
+    translateMarked();
+    host.editorLabel = Wording ? Wording.editorActionLabel(hostEditorName, language) : "";
+    updateShortcutTitles();
+    renderStateText();
+    renderIdentity();
+    renderRecent(recentEntries);
+    labelOutlineToggle();
+    labelFidelityDetails();
+    if (current && !current.fallback && displayed) {
+      updateFidelity(false);
+    }
+    elements.docBody.querySelectorAll('a[data-ld-link="none"]').forEach(function (link) {
+      link.setAttribute("title", t("link.blocked"));
+    });
+    outlineEntries.forEach(function (entry) {
+      if (!entry.text && entry.link) {
+        entry.link.textContent = t("outline.untitled");
+      }
+    });
+    renderTabs();
+    if (!elements.settingsPanel.hidden) {
+      renderShortcutList();
+    }
+    updateSettingsPanel();
+    renderVersion();
+    renderUpdate();
   }
 
   function openInEditor() {
@@ -372,14 +663,15 @@
     elements.settingsZoomIn.disabled = !enabled;
     elements.settingsZoomOut.disabled = !enabled;
     elements.settingsPanel.querySelectorAll('input[name="settings-view"]').forEach(function (input) {
-      input.disabled = !enabled;
+      input.disabled = !enabled || (input.value === "page" && pageViewUnavailable());
     });
     if (enabled) {
       updateZoomLabel(effectiveZoom());
     }
   }
 
-  function showState(kind, eyebrow, title, message) {
+  // texts() gives { eyebrow, title, message } in the current language.
+  function showState(kind, texts) {
     if (displayed && current) {
       savedScroll.set(idKey(current.tab), scrollRatio());
     }
@@ -387,12 +679,8 @@
     elements.readerPane.hidden = true;
     elements.statePane.hidden = false;
     elements.statePane.dataset.state = kind;
-    elements.stateEyebrow.textContent = eyebrow;
-    elements.stateTitle.textContent = title;
-    elements.stateMessage.textContent = message;
-    elements.stateOpenButton.textContent = kind === "fallback"
-      ? "Open another document"
-      : "Open a document";
+    stateView = { kind: kind, texts: texts };
+    renderStateText();
     root.removeAttribute("data-has-document");
     elements.recentSection.hidden = kind !== "empty" ||
       !elements.recentList.childElementCount;
@@ -401,16 +689,42 @@
     root.dataset.renderState = kind;
   }
 
-  function setIdentity(name, meta, path) {
+  function renderStateText() {
+    if (!stateView) {
+      return;
+    }
+    var texts = stateView.texts();
+    elements.stateEyebrow.textContent = texts.eyebrow;
+    elements.stateTitle.textContent = texts.title;
+    elements.stateMessage.textContent = texts.message;
+    elements.stateOpenButton.textContent = t(stateView.kind === "fallback"
+      ? "fallback.openButton"
+      : "empty.openButton");
+  }
+
+  // The file name, and the line under it. An empty name is "Untitled", or
+  // LeanDoc itself when no document is open; meta() gives the line in the
+  // current language.
+  function setIdentity(name, meta, path, untitled) {
+    identityView = { name: name || "", meta: meta, path: path || "", untitled: untitled !== false };
+    renderIdentity();
+  }
+
+  function renderIdentity() {
+    if (!identityView) {
+      return;
+    }
+    var name = identityView.name || (identityView.untitled ? t("identity.untitled") : "");
     elements.fileName.textContent = name || "LeanDoc";
-    elements.fileName.title = path || "";
-    elements.fileMeta.textContent = meta || "";
+    elements.fileName.title = identityView.path;
+    elements.fileMeta.textContent = identityView.meta() || "";
     document.title = name ? name + " · LeanDoc" : "LeanDoc";
   }
 
   function renderRecent(recent) {
+    recentEntries = Array.isArray(recent) ? recent.slice(0, 10) : [];
     var fragment = document.createDocumentFragment();
-    (Array.isArray(recent) ? recent : []).slice(0, 10).forEach(function (entry) {
+    recentEntries.forEach(function (entry) {
       var path = entry && typeof entry.path === "string" ? entry.path : "";
       if (!path) {
         return;
@@ -426,7 +740,7 @@
       if (entry.id !== undefined && entry.id !== null && String(entry.id) !== "") {
         button.dataset.recentId = String(entry.id);
       }
-      button.setAttribute("aria-label", "Open " + name + ", " + path);
+      button.setAttribute("aria-label", t("recent.itemLabel", { name: name, path: path }));
       var nameNode = document.createElement("span");
       nameNode.className = "recent-name";
       nameNode.textContent = name;
@@ -443,10 +757,14 @@
   function receiveEmpty(data) {
     clearDocument();
     current = null;
+    applyDocumentView();
     renderRecent(data.recent);
-    setIdentity("", "Word document reader", "");
-    elements.fileName.textContent = "LeanDoc";
-    showState("empty", "LeanDoc", EMPTY_TITLE, EMPTY_MESSAGE);
+    setIdentity("", function () {
+      return t("app.tagline");
+    }, "", false);
+    showState("empty", function () {
+      return { eyebrow: "LeanDoc", title: t("empty.title"), message: t("empty.message") };
+    });
   }
 
   function receiveFallback(data) {
@@ -463,21 +781,35 @@
       report: report,
       fallback: true
     };
-    var info = Wording.describeFallback(report);
-    setIdentity(current.fileName || "Untitled", "Not shown", current.displayPath);
-    showState("fallback", info.title, current.fileName || "Untitled", info.message);
+    applyDocumentView();
+    var info = Wording.describeFallback(report, language);
+    var fallback = current;
+    setIdentity(fallback.fileName, notShown, fallback.displayPath);
+    showState("fallback", function () {
+      var shown = Wording.describeFallback(fallback.report, language);
+      return { eyebrow: shown.title, title: fallback.fileName || t("identity.untitled"), message: shown.message };
+    });
     elements.statePane.dataset.code = info.code;
   }
 
+  function notShown() {
+    return t("identity.notShown");
+  }
+
   function showRenderFailure() {
-    var name = current ? current.fileName || "Untitled" : "Untitled";
+    var name = current ? current.fileName : "";
     clearDocument();
     if (current) {
       current.fallback = true;
     }
-    setIdentity(name, "Not shown", current ? current.displayPath : "");
-    showState("fallback", "This document could not be shown", name,
-      "LeanDoc could not lay out this document.");
+    setIdentity(name, notShown, current ? current.displayPath : "");
+    showState("fallback", function () {
+      return {
+        eyebrow: t("fallback.notShownTitle"),
+        title: name || t("identity.untitled"),
+        message: t("fallback.layoutFailed")
+      };
+    });
     elements.statePane.dataset.code = "render-failed";
     root.dataset.renderState = "failed";
   }
@@ -597,18 +929,26 @@
       pages: 0,
       fallback: false
     };
+    applyDocumentView();
     var size = formatBytes(report.sourceBytes);
-    setIdentity(current.fileName || "Untitled",
-      (size ? size + " · " : "") + "Opening", current.displayPath);
+    setIdentity(current.fileName, function () {
+      return (size ? size + " · " : "") + t("identity.opening");
+    }, current.displayPath);
     root.dataset.renderState = "loading";
     elements.docBody.setAttribute("aria-busy", "true");
 
     var expected = current;
+    if (hasEquations(report)) {
+      loadMath();
+    }
     fetchPackage(current.packageUrl).then(function (buffer) {
       if (serial !== renderSerial) {
         return null;
       }
-      packageCache = { tab: expected.tab, generation: expected.generation, buffer: buffer, models: {} };
+      packageCache = {
+        tab: expected.tab, generation: expected.generation, buffer: buffer, models: {},
+        equations: hasEquations(expected.report)
+      };
       return renderPackage(serial, ratio, started, true);
     }).catch(function (error) {
       if (serial === renderSerial) {
@@ -636,6 +976,145 @@
     return new Promise(function (resolve) {
       window.setTimeout(resolve, 0);
     });
+  }
+
+  // Equations are drawn by assets/math.js (window.LeanDocMath), which the
+  // page loads only for a document whose report counts any: a document
+  // without an equation never fetches or runs it.
+  var mathScript = null;
+
+  function hasEquations(report) {
+    return Number(report && report.equations) > 0;
+  }
+
+  function loadMath() {
+    if (window.LeanDocMath) {
+      return Promise.resolve(window.LeanDocMath);
+    }
+    if (!mathScript) {
+      mathScript = new Promise(function (resolve) {
+        var script = document.createElement("script");
+        script.src = "/math.js";
+        script.onload = function () {
+          if (window.LeanDocMath) {
+            document.addEventListener("copy", copyEquations);
+          }
+          resolve(window.LeanDocMath || null);
+        };
+        // Without it each equation keeps its "[Equation]" text.
+        script.onerror = function () {
+          mathScript = null;
+          resolve(null);
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return mathScript;
+  }
+
+  // A selection that holds an equation copies its characters, not the
+  // web view's line per MathML token (LeanDocMath.selectionText).
+  function copyEquations(event) {
+    // Once loaded, the listener stays; it returns at once for a document
+    // without equations.
+    if (!packageCache || !packageCache.equations) {
+      return;
+    }
+    var selection = window.getSelection();
+    if (!selection || !selection.rangeCount || selection.isCollapsed || !event.clipboardData) {
+      return;
+    }
+    var range = selection.getRangeAt(0);
+    var text = window.LeanDocMath.selectionText(range);
+    if (text === null) {
+      return;
+    }
+    var holder = document.createElement("div");
+    holder.appendChild(range.cloneContents());
+    event.clipboardData.setData("text/plain", text);
+    event.clipboardData.setData("text/html", holder.innerHTML);
+    event.preventDefault();
+  }
+
+  // An equation the core handed over but the page could not draw (the
+  // equation code did not load or failed, or the equation was too large)
+  // keeps its "[Equation]" marker: a carrier run docx-preview rendered with
+  // its style, or a placeholder left in place. The fidelity bar counts each
+  // one as not displayed, so the bar stays true. A header's or footer's
+  // copy on every page counts once.
+  // The page keeps a document id as data-ld-anchor (prepareDocumentDom).
+  function countMissedEquations() {
+    var seen = new Set();
+    elements.docBody.querySelectorAll('[data-ld-anchor^="ld-math-"], [data-ld-anchor^="ld-eq-"]')
+      .forEach(function (node) {
+        seen.add(node.getAttribute("data-ld-anchor"));
+      });
+    return seen.size;
+  }
+
+  // Each carrier run the page did not turn into a placeholder (the
+  // equation code did not load, or refused that equation) gets an id of its
+  // part and number. Carrier numbers restart in every part, and a header
+  // repeats on each of its pages, so the bar counts each id once.
+  var CARRIER_STYLE = /^LeanDocEquation(\d+)$/;
+
+  function markUnconvertedCarriers(doc) {
+    (doc && Array.isArray(doc.parts) ? doc.parts : []).forEach(function (part, partIndex) {
+      if (!part) {
+        return;
+      }
+      var stack = [];
+      if (part.body) {
+        stack.push(part.body);
+      }
+      if (part.rootElement) {
+        stack.push(part.rootElement);
+      }
+      (Array.isArray(part.notes) ? part.notes : []).forEach(function (note) {
+        stack.push(note);
+      });
+      while (stack.length) {
+        var element = stack.pop();
+        if (!element || typeof element !== "object") {
+          continue;
+        }
+        var match = element.type === "run" && typeof element.styleName === "string"
+          ? CARRIER_STYLE.exec(element.styleName) : null;
+        if (match && !element.id) {
+          element.id = "ld-eq-" + partIndex + "-" + match[1];
+          continue;
+        }
+        (Array.isArray(element.children) ? element.children : []).forEach(function (child) {
+          stack.push(child);
+        });
+      }
+    });
+  }
+
+  function withMissedEquations(report, missed) {
+    if (!missed) {
+      return report;
+    }
+    var features = (Array.isArray(report.features) ? report.features : []).map(function (feature) {
+      return Object.assign({}, feature);
+    });
+    var equation = features.filter(function (feature) {
+      return feature && feature.code === "equation";
+    })[0];
+    if (equation) {
+      equation.count = (Number(equation.count) || 0) + missed;
+    } else {
+      features.push({ code: "equation", count: missed, notDisplayed: true, singular: "equation", plural: "equations" });
+    }
+    return Object.assign({}, report, { features: features });
+  }
+
+  // Swaps the rendered placeholders for their equations, before the pages
+  // are laid out, so each equation takes its real height.
+  function placeEquations(nodes, trees) {
+    if (trees && trees.length && window.LeanDocMath) {
+      window.LeanDocMath.place(nodes, trees);
+    }
   }
 
   // A view switch renders from the document that view parsed before, while
@@ -695,16 +1174,32 @@
       return Promise.resolve(known);
     }
     var parsed = null;
+    var maths = cache.equations ? loadMath() : Promise.resolve(null);
     return window.docx.parseAsync(cache.buffer, options).then(function (result) {
       parsed = result;
       return yieldToPage();
     }).then(function () {
+      return maths;
+    }).then(function (mathApi) {
       if (serial !== renderSerial) {
         return null;
+      }
+      // Before the model fixes, which drop the parts' XML it reads.
+      var mathTrees = [];
+      if (mathApi) {
+        try {
+          mathTrees = mathApi.prepare(parsed);
+        } catch (_error) {
+          mathTrees = [];
+        }
+      }
+      if (cache.equations) {
+        markUnconvertedCarriers(parsed);
       }
       var prepared = Fixups.prepareModel(parsed);
       var entry = {
         doc: parsed,
+        mathTrees: mathTrees,
         hyphenate: prepared.autoHyphenation,
         tabInterval: prepared.defaultTabStop,
         customMarks: prepared.customMarkNotes || [],
@@ -749,7 +1244,8 @@
           return null;
         }
         return window.docx.renderDocument(model.doc, options).then(function (nodes) {
-          return renderTitleChrome(model.doc, model.titleSections, options).then(function (chrome) {
+          placeEquations(nodes, model.mathTrees);
+          return renderTitleChrome(model.doc, model.titleSections, options, model.mathTrees).then(function (chrome) {
             titleChrome = chrome;
             if (model.saved) {
               releaseModel(model.saved);
@@ -803,6 +1299,18 @@
   var FIRST_BATCH = 8;
   var BATCH = 20;
 
+  // Such a document's pages are docx-preview's, from the page starts Word
+  // saved. Where Word saved none for several of its pages, one page held
+  // their text. A page whose text runs past its foot by more than a
+  // quarter of its text area (TALL_PAGE) is split, a batch at a time after
+  // the first screen is shown, before the batch joins the document; only a
+  // page that holds more text or paragraphs than most is laid out to find
+  // out (TALL_TEXT). A page that runs a little past its foot keeps its
+  // text: there the reader's text sets longer than Word's, and moving it to
+  // a page of its own or to the next saved page moved the start of every
+  // page after it.
+  var TALL_PAGE = 1.25;
+
   // Page layout for documents that carry no page breaks.
   // docx-preview starts a page only at an explicit page break, a section
   // break, or one of the lastRenderedPageBreak markers Word saves after laying
@@ -826,12 +1334,16 @@
 
   // A block that moves to the next page with the block after it: a heading,
   // or a paragraph Word keeps with the next (w:keepNext, ld-keep-next).
+  // Word keeps a paragraph with the next only for w:keepNext, its own or its
+  // style's, whatever the style is called. Paragraphs in "heading 2" and
+  // "heading 3" styles without it had moved whole runs of paragraphs to the
+  // next page when the style's name was enough.
   function isHeadingBlock(node) {
     if (/^H[1-6]$/.test(node.nodeName)) {
       return true;
     }
     var name = typeof node.className === "string" ? node.className : "";
-    return /(^|[\s_-])(heading|title|subtitle)/i.test(name) || /(^|\s)ld-keep-next(\s|$)/.test(name);
+    return /(^|\s)ld-keep-next(\s|$)/.test(name);
   }
 
   // The top of each line a range of a paragraph covers, or null when its
@@ -915,6 +1427,10 @@
     return bottom;
   }
 
+  var OVERFLOW_GAP = 4000;
+  // The height a section was measured at, when it was given a pixel more.
+  var MEASURED = "__ldMeasured";
+
   function columnCount(article) {
     var count = parseInt(window.getComputedStyle(article).columnCount, 10);
     return count > 1 ? count : 1;
@@ -924,9 +1440,26 @@
   // section has a fixed height, in an overflow column beside the section.
   function overflowTest(article, limit) {
     var box = article.getBoundingClientRect();
-    return function (rect) {
-      return rect.bottom > limit + 0.5 || rect.left >= box.right - 0.5 || rect.right <= box.left + 0.5;
+    // A one-column section's overflow columns start a column gap past its
+    // edge (a big one, see layOutPage). A table wider than the text area, or
+    // indented to the left, reaches past that edge without being overflow.
+    // An empty box has no width: an empty table (its rows deleted) at the
+    // section's left edge read as left of the text area, and took a page of
+    // its own and one for its heading. It counts as a pixel wide, and in a
+    // one-column section as past the page on the left only in a
+    // right-to-left overflow column.
+    var side = box.right - 0.5;
+    var start = box.left + 0.5;
+    if (columnCount(article) === 1) {
+      var gap = parseFloat(window.getComputedStyle(article).columnGap);
+      side = gap > 0 ? box.right + gap / 2 : Infinity;
+      start = gap > 0 ? box.left - gap / 2 : -Infinity;
+    }
+    var test = function (rect) {
+      return rect.bottom > limit + 0.5 || rect.left >= side || Math.max(rect.right, rect.left + 1) <= start;
     };
+    test.limit = limit;
+    return test;
   }
 
   function isOver(node, over) {
@@ -1050,11 +1583,100 @@
     return fits ? plans : null;
   }
 
+  // Where each cell of a row splits at a line Word's page began at: every
+  // cell moves what lies at or below it, and a cell whose text all went on
+  // in Word (a saved start before its text) moves whole.
+  function linePlans(row, over) {
+    return Array.prototype.map.call(row.cells, function (cell) {
+      var blocks = Array.prototype.slice.call(cell.children);
+      var whole = !!cell.querySelector("[id^='" + Fixups.SAVED_CELL + "']") && blocks.length > 0;
+      var at = whole ? 0 : -1;
+      for (var index = 0; index < blocks.length && at < 0; index += 1) {
+        if (isOver(blocks[index], over)) {
+          at = index;
+        }
+      }
+      return { cell: cell, blocks: blocks, at: at, whole: whole };
+    });
+  }
+
+  // A row whose text lies inside the text area, and only the space after
+  // its last paragraphs reaches past it. Left as it is, Chrome moves the row
+  // into the overflow column, where it cannot be seen, so that space is
+  // dropped and the row stays. Returns whether the row now fits.
+  function onlySpacingOver(row, over) {
+    var ends = Array.prototype.map.call(row.cells, function (cell) {
+      return cell.lastElementChild && cell.lastElementChild.nodeName === "P" ? cell.lastElementChild : null;
+    }).filter(Boolean);
+    var saved = ends.map(function (end) {
+      return end.style.marginBottom;
+    });
+    ends.forEach(function (end) {
+      end.style.marginBottom = "0";
+    });
+    if (!isOver(row, over)) {
+      return true;
+    }
+    ends.forEach(function (end, index) {
+      end.style.marginBottom = saved[index];
+    });
+    return false;
+  }
+
+  function linesMove(plans) {
+    return plans.some(function (plan) {
+      return plan.at >= 0;
+    });
+  }
+
+  // The test for the lines of a row that splits at the foot of the page.
+  // Its part on the page ends there with its cells' bottom margin and
+  // border, which the row did not have where Chrome ran it on into the
+  // overflow column: with an 8 px bottom cell margin, the 24 lines that
+  // stayed went whole to the overflow column, where they were not seen. In
+  // a section with columns a row runs on from the foot of one column into
+  // the next, where it needs no foot.
+  function rowFootTest(row, over) {
+    var article = row.closest("article");
+    if (!(over.limit > -Infinity) || !article || columnCount(article) > 1) {
+      return over;
+    }
+    var foot = 0;
+    Array.prototype.forEach.call(row.cells, function (cell) {
+      var style = window.getComputedStyle(cell);
+      foot = Math.max(foot, (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0));
+    });
+    if (!(foot > 0)) {
+      return over;
+    }
+    // The part ends where the section's column does, with its foot inside.
+    var limit = Math.min(over.limit + 0.5, article.getBoundingClientRect().bottom - foot);
+    return function (rect) {
+      return over(rect) || rect.bottom > limit;
+    };
+  }
+
+  // Whether a row's own height (w:trHeight) fits above the foot of the page.
+  function heightFits(row, over) {
+    var height = /^([\d.]+)pt$/.exec(row.style.height || "");
+    var rects = row.getClientRects();
+    if (!height || !rects.length || !(over.limit > -Infinity)) {
+      return true;
+    }
+    var article = row.closest("article");
+    var end = Math.max(over.limit + 0.5, article ? article.getBoundingClientRect().bottom : -Infinity);
+    return rects[0].top + parseFloat(height[1]) * 4 / 3 <= end;
+  }
+
   // Moves the lines of each cell past the page into a copy of the row and
-  // returns the copy.
-  function splitRow(row, plans, over) {
+  // returns the copy. The part on the page ends at the foot of the page:
+  // the row's height (w:trHeight), where it was more than the room left,
+  // went past the page with it.
+  function splitRow(row, plans, over, exact) {
     var rest = row.cloneNode(false);
     rest.removeAttribute("id");
+    rest.classList.remove("ld-saved-split");
+    row.style.height = "";
     plans.forEach(function (plan) {
       var copy = plan.cell.cloneNode(false);
       copy.removeAttribute("id");
@@ -1064,7 +1686,7 @@
       }
       var from = plan.at;
       var block = plan.blocks[from];
-      var moved = block.nodeName === "P" ? splitParagraph(block, over) : null;
+      var moved = !plan.whole && block.nodeName === "P" ? splitParagraph(block, over, false, exact) : null;
       if (moved) {
         copy.appendChild(moved);
         from += 1;
@@ -1074,6 +1696,148 @@
       }
     });
     return rest;
+  }
+
+  // Whether the row before one where Word started a page lies past the text
+  // area. When a cell of it is merged down into that row, past the page, the
+  // row also has an empty box in the overflow column beside the page, which
+  // holds nothing of the row: counted, the page broke a row before Word's,
+  // and that row made a page of its own.
+  function rowIsOver(row, over) {
+    var rects = row.getClientRects();
+    for (var index = 0; index < rects.length; index += 1) {
+      if (rects[index].height > 0 && over(rects[index])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The cell of a row that starts at a grid column, or null. docx-preview
+  // keeps the cells a vertical merge covers, hidden, so every row counts the
+  // grid from its first cell.
+  function cellAtColumn(row, column) {
+    var start = 0;
+    for (var index = 0; index < row.cells.length && start <= column; index += 1) {
+      if (start === column) {
+        return row.cells[index];
+      }
+      start += row.cells[index].colSpan || 1;
+    }
+    return null;
+  }
+
+  // A cell merged down across a page that ends before a row where Word
+  // started a page continues on the next page, as in Word: above the break
+  // it spans only the rows that stay, and the row at the break shows the
+  // cell docx-preview hid there, spanning the rows that remain. Without this
+  // that row lacked the cell, and the cells after it shifted a column to the
+  // left.
+  function splitMerges(rows, at) {
+    for (var index = 0; index < at; index += 1) {
+      var row = rows[index];
+      var column = 0;
+      for (var position = 0; position < row.cells.length; position += 1) {
+        var cell = row.cells[position];
+        var span = cell.rowSpan;
+        if (span > 1 && index + span > at && cell.style.display !== "none") {
+          var below = cellAtColumn(rows[at], column);
+          if (below && below.style.display === "none") {
+            cell.rowSpan = at - index;
+            below.style.display = "";
+            below.rowSpan = index + span - at;
+          }
+        }
+        column += cell.colSpan || 1;
+      }
+    }
+  }
+
+  // The top of the line a saved line mark (Fixups.SAVED_LINE) stands on: the
+  // box of the first letter after it, or the mark's own box.
+  function markedLine(mark) {
+    var walker = document.createTreeWalker(mark.closest("td") || mark.parentNode, NodeFilter.SHOW_TEXT);
+    walker.currentNode = mark;
+    var range = document.createRange();
+    for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+      var at = node.data.search(/\S/);
+      if (at >= 0) {
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        var rects = range.getClientRects();
+        if (rects.length) {
+          return rects[rects.length - 1];
+        }
+      }
+    }
+    return mark.getClientRects()[0] || null;
+  }
+
+  // The first row of a table that Word split across pages (Fixups
+  // ld-saved-split) and the top of the line its page began at, as
+  // { index, top }, when the reader can split the row there: the line lies
+  // on the page, some of the row lies above it, and no cell of the row is
+  // merged down or marked w:cantSplit. Otherwise null.
+  function savedLine(table, over) {
+    if (!table.querySelector("tr.ld-saved-split")) {
+      return null;
+    }
+    var rows = table.rows;
+    for (var index = leadingHeaderRows(table); index < rows.length; index += 1) {
+      var row = rows[index];
+      if (!hasClass(row, "ld-saved-split")) {
+        continue;
+      }
+      if (hasClass(row, "ld-cant-split") || Array.prototype.some.call(row.cells, function (cell) {
+        return cell.rowSpan > 1;
+      })) {
+        return null;
+      }
+      var top = Infinity;
+      var marks = row.querySelectorAll("[id^='" + Fixups.SAVED_LINE + "']");
+      for (var at = 0; at < marks.length; at += 1) {
+        var box = markedLine(marks[at]);
+        if (!box || over(box)) {
+          return null;
+        }
+        top = Math.min(top, box.top);
+      }
+      var above = Array.prototype.some.call(row.cells, function (cell) {
+        var range = document.createRange();
+        range.selectNodeContents(cell);
+        return Array.prototype.some.call(range.getClientRects(), function (rect) {
+          return rect.height > 0 && (rect.top + rect.bottom) / 2 < top;
+        });
+      });
+      return top < Infinity && above ? { index: index, top: top } : null;
+    }
+    return null;
+  }
+
+  // The index of the first row of a table, after its header rows and its
+  // first body row, that Word started a page at (Fixups ld-saved-row), or -1.
+  function savedRow(table) {
+    if (!table.querySelector("tr.ld-saved-row")) {
+      return -1;
+    }
+    var rows = table.rows;
+    for (var index = leadingHeaderRows(table) + 1; index < rows.length; index += 1) {
+      if (hasClass(rows[index], "ld-saved-row")) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  // Whether Word started a page at the first body row of a table that
+  // follows other blocks on its page.
+  function startsAtSavedRow(table) {
+    if (table.nodeName !== "TABLE" || !table.previousElementSibling) {
+      return false;
+    }
+    var rows = table.rows;
+    var at = leadingHeaderRows(table);
+    return at < rows.length && hasClass(rows[at], "ld-saved-row");
   }
 
   // Moves the rows that do not fit into a copy of the table placed after it,
@@ -1087,8 +1851,22 @@
     var rows = table.rows;
     var headerRows = leadingHeaderRows(table);
     var first = -1;
+    var saved = savedRow(table);
+    var line = savedLine(table, over);
     for (var index = headerRows; index < rows.length; index += 1) {
-      if (isOver(rows[index], over)) {
+      if (line && index === line.index) {
+        // Word split this row at a line on the page: the page ends there.
+        first = index;
+        break;
+      }
+      if (saved >= 0 && index === saved) {
+        // Word began a page at this row: the page ends before it.
+        first = index;
+        saved = -2;
+        break;
+      }
+      var past = index + 1 === saved ? rowIsOver(rows[index], over) : isOver(rows[index], over);
+      if (past && !onlySpacingOver(rows[index], over)) {
         first = index;
         break;
       }
@@ -1096,7 +1874,25 @@
     if (first < 0) {
       return null;
     }
-    var plans = rowSplit(rows[first], over);
+    line = line && line.index === first ? line : null;
+    var lineOver = line && function (rect) {
+      return (rect.top + rect.bottom) / 2 > line.top || over(rect);
+    };
+    var plans = line ? linePlans(rows[first], lineOver) : saved === -2 ? null : rowSplit(rows[first], over);
+    // A row split where Word began its page inside it ends at that line;
+    // the foot rules below are for rows the reader splits itself.
+    var rowOver = over;
+    if (!line && plans && linesMove(plans)) {
+      rowOver = rowFootTest(rows[first], over);
+      if (rowOver !== over) {
+        plans = rowSplit(rows[first], rowOver);
+      }
+    } else if (!line && plans && !heightFits(rows[first], over)) {
+      // Its lines all fit and its height does not: split, it left an empty
+      // copy as tall as itself on the next page and its own foot in the
+      // overflow column. It moves whole, as Word moves it.
+      plans = null;
+    }
     var from = first;
     if (!plans && first === headerRows) {
       if (table.previousElementSibling || first + 1 >= rows.length) {
@@ -1105,7 +1901,20 @@
       from = first + 1;
     }
     freezeColumns(table);
-    var piece = plans ? splitRow(rows[first], plans, over) : null;
+    if (saved === -2) {
+      splitMerges(rows, first);
+    }
+    var piece = plans ? splitRow(rows[first], plans, lineOver || rowOver, !!line) : null;
+    rows[first].classList.remove("ld-saved-split");
+    if (line && first + 1 < rows.length && hasClass(rows[first + 1], "ld-saved-after")) {
+      // The page starts where Word's did, inside this row, not after it.
+      rows[first + 1].classList.remove("ld-saved-row", "ld-saved-after");
+    }
+    if (piece) {
+      // What stayed can still end past the page by the space after its last
+      // paragraphs alone.
+      onlySpacingOver(rows[first], over);
+    }
     var rest = table.cloneNode(false);
     Array.prototype.forEach.call(table.children, function (child) {
       if (child.nodeName === "COLGROUP" || child.nodeName === "THEAD") {
@@ -1291,8 +2100,8 @@
   // whole, a 204 pt numbered paragraph left most of a column empty.
   // The range of a paragraph that stays on the page when it is split, or
   // null when it moves whole.
-  function keptPart(paragraph, over) {
-    if (paragraph.nodeName !== "P" || /(^|\s)ld-keep-lines(\s|$)/.test(paragraph.className)) {
+  function keptPart(paragraph, over, freshPage, exact) {
+    if (paragraph.nodeName !== "P" || (!freshPage && !exact && /(^|\s)ld-keep-lines(\s|$)/.test(paragraph.className))) {
       return null;
     }
     var point = firstPointPast(paragraph, over);
@@ -1312,7 +2121,7 @@
     if (!kept.toString().trim() && !kept.cloneContents().querySelector(ATOMIC_SELECTOR)) {
       return null;
     }
-    var safe = widowSafePoint(paragraph, point, kept);
+    var safe = exact ? point : widowSafePoint(paragraph, point, kept);
     if (!safe) {
       return null;
     }
@@ -1391,8 +2200,8 @@
     }
   }
 
-  function splitParagraph(paragraph, over) {
-    var kept = keptPart(paragraph, over);
+  function splitParagraph(paragraph, over, freshPage, exact) {
+    var kept = keptPart(paragraph, over, freshPage, exact);
     if (!kept) {
       return null;
     }
@@ -1460,6 +2269,17 @@
     }
   }
 
+  // The first table of an article that Word's page starts inside, or at the
+  // start of when other blocks come before it; null when there is none.
+  function savedStart(article, over) {
+    for (var node = article.firstElementChild; node; node = node.nextElementSibling) {
+      if (node.nodeName === "TABLE" && (startsAtSavedRow(node) || savedRow(node) >= 0 || savedLine(node, over))) {
+        return node;
+      }
+    }
+    return null;
+  }
+
   // Lays out the page's sections for a text area that ends at `limit` and
   // finds the first block past it. A section that does not fit, and the
   // page's last column section, get the remaining height with columns filled
@@ -1481,6 +2301,14 @@
       var fits = box.bottom <= limit + 0.5;
       if (fits && !(columns && article.hasAttribute("data-ld-fill"))) {
         layout.tests[index] = overflowTest(article, limit);
+        if (!columns) {
+          var forced = savedStart(article, layout.tests[index]);
+          if (forced) {
+            layout.start = forced;
+            layout.index = index;
+            layout.whole = startsAtSavedRow(forced);
+          }
+        }
         return;
       }
       var space = Math.floor(limit - box.top);
@@ -1497,13 +2325,30 @@
       }
       if (!columns) {
         article.style.columnCount = "1";
+        article.style.columnGap = OVERFLOW_GAP + "px";
         layout.temporary[index] = true;
       }
       article.style.columnFill = "auto";
-      article.style.height = space + "px";
+      // A box that ends up to half a pixel past the limit counts as inside
+      // (overflowTest), and a table's border adds half a pixel to its end:
+      // a column that ended at the limit pushed such a row into the
+      // overflow column, where it could not be seen.
+      var tall = columns ? space : Math.ceil(limit - box.top) + 1;
+      article.style.height = tall + "px";
+      if (tall > space) {
+        // The page keeps the height it had.
+        article.style.marginBottom = (space - tall) + "px";
+        article[MEASURED] = space;
+      }
       var over = overflowTest(article, limit);
       layout.tests[index] = over;
       for (var node = article.firstElementChild; node; node = node.nextElementSibling) {
+        if (!columns && node.nodeName === "TABLE" && (startsAtSavedRow(node) || savedRow(node) >= 0 || savedLine(node, over))) {
+          layout.start = node;
+          layout.index = index;
+          layout.whole = startsAtSavedRow(node);
+          break;
+        }
         if (isOver(node, over)) {
           layout.start = node;
           layout.index = index;
@@ -1737,6 +2582,45 @@
   // (Fixups.notesWithReferenceMark): Word prints the number there.
   var documentCustomMarks = [];
   var documentNumberedCustomMarks = [];
+
+  // A row of exact height (w:hRule="exact", Fixups ld-exact-row) is that
+  // tall in Word whatever it holds, and text that does not fit is hidden.
+  // A table row grows to its cells in the browser, so such a row ran taller
+  // than Word's.
+  // Each cell's content goes in a box no taller than the row's room,
+  // which hides the rest. All sizes are read before any box is made, on
+  // the attached page, before its lines are measured (matchWordLines).
+  function clipExactRows(container) {
+    if (!container.querySelectorAll) {
+      return;
+    }
+    var rows = Array.prototype.slice.call(container.querySelectorAll("tr.ld-exact-row:not([data-ld-clipped])"));
+    var plans = rows.map(function (row) {
+      var height = /^([\d.]+)pt$/.exec(row.style.height || "");
+      row.setAttribute("data-ld-clipped", "");
+      if (!height) {
+        return null;
+      }
+      var total = parseFloat(height[1]) * 4 / 3;
+      return Array.prototype.map.call(row.cells, function (cell) {
+        var style = window.getComputedStyle(cell);
+        var room = total - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0) -
+          (parseFloat(style.borderTopWidth) || 0) - (parseFloat(style.borderBottomWidth) || 0);
+        return { cell: cell, room: Math.max(0, room) };
+      });
+    });
+    plans.forEach(function (cells) {
+      (cells || []).forEach(function (plan) {
+        var box = document.createElement("div");
+        box.className = "ld-exact-cell";
+        box.style.maxHeight = plan.room + "px";
+        while (plan.cell.firstChild) {
+          box.appendChild(plan.cell.firstChild);
+        }
+        plan.cell.appendChild(box);
+      });
+    });
+  }
 
   function hideCustomMarks(container) {
     if (!container.querySelector) {
@@ -2034,6 +2918,58 @@
     settleSplit(pending.page, pending.next, pending.articles, pending.styles, pending.limit);
   }
 
+  // A page that begins with rows the page before could not hold continues
+  // past the row after one Word split across pages (Fixups ld-saved-after)
+  // when that row lies within FLOW_FILL of its top: Word's page began inside
+  // the row before, which the reader could not split there, and the row or
+  // two that ran over had made a page of their own.
+  var OVERFLOW_PAGE = "__ldOverflowPage";
+
+  // Whether a page split off begins at a marked row.
+  function beginsAtSavedRow(page) {
+    var article = childrenNamed(page, "ARTICLE")[0];
+    var first = article ? article.firstElementChild : null;
+    if (!first || first.nodeName !== "TABLE") {
+      return false;
+    }
+    var row = first.rows[leadingHeaderRows(first)];
+    return !!row && hasClass(row, "ld-saved-row");
+  }
+
+  // Unmarks the first marked row of a section when it is the row after one
+  // Word split and lies within FLOW_FILL of the section's top. Returns
+  // whether it did.
+  function continueAtSavedRow(article, over, limit) {
+    if (!article.querySelector("tr.ld-saved-after")) {
+      return false;
+    }
+    var top = article.getBoundingClientRect().top;
+    var near = top + (limit - top) * FLOW_FILL;
+    for (var node = article.firstElementChild; node; node = node.nextElementSibling) {
+      if (node.getBoundingClientRect().top > near) {
+        return false;
+      }
+      if (node.nodeName !== "TABLE") {
+        continue;
+      }
+      for (var index = 0; index < node.rows.length; index += 1) {
+        var row = node.rows[index];
+        var box = row.getClientRects()[0];
+        if (!box || box.top > near || over(box)) {
+          return false;
+        }
+        if (hasClass(row, "ld-saved-row") && !row.hasAttribute("data-ld-repeated")) {
+          if (!hasClass(row, "ld-saved-after")) {
+            return false;
+          }
+          row.classList.remove("ld-saved-row", "ld-saved-after");
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   // Splits one page at its bottom margin and returns the new page after it,
   // or null when everything already fits or nothing more can move.
   function splitPage(page, notes) {
@@ -2054,7 +2990,14 @@
     var deferred = [];
     for (;;) {
       for (var round = 0; round < 4; round += 1) {
-        layout = layOutPage(articles, styles, bottom - notesHeight(page) - floatsHeight(page, "bottom"));
+        var limit = bottom - notesHeight(page) - floatsHeight(page, "bottom");
+        layout = layOutPage(articles, styles, limit);
+        if (page[OVERFLOW_PAGE]) {
+          page[OVERFLOW_PAGE] = false;
+          if (continueAtSavedRow(articles[0], layout.tests[0], limit)) {
+            layout = layOutPage(articles, styles, limit);
+          }
+        }
         var ids = referencedNotes(page, notes, layout.tests);
         if (sameIds(ids, placed)) {
           break;
@@ -2086,6 +3029,7 @@
     }
     var next = layout.start ? moveRest(page, articles, styles, layout) : null;
     if (next) {
+      next[OVERFLOW_PAGE] = !beginsAtSavedRow(next);
       pendingSettle = { page: page, next: next, articles: articles, styles: styles,
         limit: bottom - notesHeight(page) - floatsHeight(page, "bottom") };
     }
@@ -2095,19 +3039,38 @@
     articles.forEach(function (article, index) {
       if (layout.temporary[index] && article.parentNode === page && (!next || layout.oversized)) {
         article.style.cssText = styles[index];
+      } else if (article[MEASURED] && article.parentNode === page) {
+        // A section keeps the height it was measured at, unless its last
+        // table row then lies in the overflow column.
+        var last = article.lastElementChild;
+        var tall = article.style.height;
+        article.style.height = article[MEASURED] + "px";
+        article.style.marginBottom = "";
+        if (last && last.nodeName === "TABLE" && isOver(last.rows[last.rows.length - 1], layout.tests[index])) {
+          article.style.height = tall;
+          article.style.marginBottom = (article[MEASURED] - parseFloat(tall)) + "px";
+        }
       }
     });
     return next;
   }
 
   // A block that moves to the next page takes the headings before it along.
+  // A chain of kept blocks that runs back to the page's first block, itself
+  // kept with the next, cannot fit on any page: Word breaks it where the
+  // page ends, and the page stays full. Moved, it left pages of one
+  // paragraph each.
   function withHeadings(start, first) {
+    var moved = start;
     var previous = start.previousElementSibling;
     while (previous && previous !== first && isHeadingBlock(previous)) {
-      start = previous;
+      moved = previous;
       previous = previous.previousElementSibling;
     }
-    return start;
+    if (previous === first && moved !== start && isHeadingBlock(first)) {
+      return start;
+    }
+    return moved;
   }
 
   // The first block moveRest will move whole, the headings it takes along
@@ -2131,7 +3094,9 @@
     var continued = null;
     if (!layout.whole) {
       var over = layout.tests[layout.index];
-      continued = start.nodeName === "TABLE" ? splitTable(start, over) : splitParagraph(start, over);
+      // A kept paragraph can move whole once. If it already starts the page,
+      // split it at a line boundary so the rest stays on the paper.
+      continued = start.nodeName === "TABLE" ? splitTable(start, over) : splitParagraph(start, over, start === first);
     }
     if (continued) {
       start = continued;
@@ -2410,10 +3375,195 @@
     rest.parentNode.removeChild(rest);
   }
 
+  // Word 2007 saved a page start at the top of each column of a section
+  // with columns, not only at each page, and docx-preview starts a page at
+  // every one, so each page held one column's text. Word starts a page only once its columns are
+  // full. A page whose last section has columns and continues on the next
+  // page at a saved start, but whose text ends before that section's last
+  // column or in its upper half, ended at a column start: the next page's
+  // text continues on it.
+  var COLUMN_JOIN_FILL = 0.5;
+
+  function endsAtColumnStart(page, following) {
+    if (!startsAtSavedBreak(following) || page.style.cssText !== following.style.cssText) {
+      return false;
+    }
+    var articles = childrenNamed(page, "ARTICLE");
+    var last = articles[articles.length - 1];
+    var first = childrenNamed(following, "ARTICLE")[0];
+    var count = last ? columnCount(last) : 1;
+    // splitPage leaves a column section that fits with its columns filled in
+    // order, at the height it was measured at.
+    if (count < 2 || columnCount(first) !== count || !last.style.height) {
+      return false;
+    }
+    var block = last.lastElementChild;
+    var rects = block ? block.getClientRects() : [];
+    if (!rects.length) {
+      return false;
+    }
+    var box = last.getBoundingClientRect();
+    var rect = rects[rects.length - 1];
+    return rect.left < box.right - columnWidth(last) - 1 ||
+      rect.bottom <= box.top + (box.bottom - box.top) * COLUMN_JOIN_FILL;
+  }
+
+  // Puts the text of `page` in front of the text of `following`, which takes
+  // its place, header and footer included, and removes `page`.
+  function joinColumnPage(page, following) {
+    ["HEADER", "FOOTER"].forEach(function (name) {
+      var own = childrenNamed(page, name)[0];
+      var theirs = childrenNamed(following, name)[0];
+      if (own && theirs) {
+        following.replaceChild(own, theirs);
+      }
+    });
+    if (page[CHROME]) {
+      following[CHROME] = page[CHROME];
+    }
+    flowInto(page, following);
+  }
+
   // Splitting runs in slices of about SLICE_MS and lets the window handle
   // input and paint between them, as the other long steps of a render do
   // (P-04). A newer render stops it: it resolves null.
   var SLICE_MS = 40;
+
+  // Whether the text of `page` runs past its foot by more than TALL_PAGE of
+  // its text area.
+  function isTall(page) {
+    var bottom = contentBottom(page);
+    var articles = childrenNamed(page, "ARTICLE");
+    if (bottom === null || !articles.length) {
+      return false;
+    }
+    var top = articles[0].getBoundingClientRect().top;
+    var end = top;
+    articles.forEach(function (article) {
+      var last = article.lastElementChild;
+      if (last) {
+        end = Math.max(end, last.getBoundingClientRect().bottom);
+      }
+    });
+    return end > top + (bottom - top) * TALL_PAGE;
+  }
+
+  // Laying out every page of a long document to find the tall ones cost
+  // tests/perf's generated report-1000.docx 1.3 seconds and twice the
+  // memory, so only a page that
+  // could be tall is laid out: one that holds at least TALL_TEXT times the
+  // text, or more than TALL_PARAGRAPHS times the paragraphs outside tables,
+  // of a page Word filled, the middle one of the pages that end where Word
+  // saved the next page's start. A page of prose that runs onto a second
+  // page holds about twice the text of a full one; a page of listings or of
+  // a list holds many short paragraphs. A table's cells hold many
+  // paragraphs in few lines. A document with no saved page start has no
+  // page Word filled to compare with, and no page is laid out.
+  var TALL_TEXT = 2;
+  var TALL_PARAGRAPHS = 1.75;
+
+  // Counted without copying the page's text: textContent made a string of
+  // every page, megabytes for a long document.
+  function pageSize(page) {
+    var text = 0;
+    var paragraphs = 0;
+    childrenNamed(page, "ARTICLE").forEach(function (article) {
+      var walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+      for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+        text += node.length;
+      }
+      for (var block = article.firstElementChild; block; block = block.nextElementSibling) {
+        paragraphs += block.nodeName === "P" ? 1 : 0;
+      }
+    });
+    return { text: text, paragraphs: paragraphs };
+  }
+
+  function middle(values) {
+    var sorted = values.slice().sort(function (a, b) {
+      return a - b;
+    });
+    return sorted[sorted.length >> 1] || 0;
+  }
+
+  // Whether `page` starts at a saved page start. The first screen's pages
+  // have their document ids moved aside already (prepareDocumentDom).
+  function startsSaved(page) {
+    var article = page ? childrenNamed(page, "ARTICLE")[0] : null;
+    var first = article ? article.firstElementChild : null;
+    return !!first && !!first.querySelector("[id^='" + Fixups.SAVED_PAGE_START + "'], [data-ld-anchor^='" +
+      Fixups.SAVED_PAGE_START + "']");
+  }
+
+  // The pages of `pages` that could be tall.
+  function mayBeTallPages(pages) {
+    var filled = pages.filter(function (page, index) {
+      return startsSaved(pages[index + 1]);
+    });
+    if (!filled.length) {
+      return [];
+    }
+    var full = filled.map(pageSize);
+    var text = middle(full.map(function (size) {
+      return size.text;
+    }));
+    var paragraphs = middle(full.map(function (size) {
+      return size.paragraphs;
+    }));
+    return pages.filter(function (page) {
+      var size = pageSize(page);
+      return size.text >= text * TALL_TEXT || size.paragraphs > paragraphs * TALL_PARAGRAPHS;
+    });
+  }
+
+  // Splits the tall pages of `list`, pages of a long document in document
+  // order, in `stage`: a copy of the document's wrapper, unzoomed and out of
+  // sight. Each page of `list` ends in `stage`, the pages split from it
+  // (page[SPLIT_PARTS]) after it. A tall page gets Word's lines first; the
+  // others get them when they come near the window (matchWhenNear).
+  var MATCHED = "__ldMatched";
+  var SPLIT_PARTS = "__ldSplitParts";
+
+  function splitTallPages(list, stage) {
+    list.forEach(function (page) {
+      page[SPLIT_PARTS] = [];
+      stage.appendChild(page);
+    });
+    var tall = list.filter(isTall);
+    tall.forEach(function (page) {
+      if (!page[MATCHED]) {
+        matchWordLines(page);
+        page[MATCHED] = true;
+        if (!isTall(page)) {
+          return;
+        }
+      }
+      // A page numbered already lends its unfilled fields to the pages split
+      // from it; all are numbered again once the document is complete.
+      resetPageFields(page);
+      var notes = collectFootnotes([page]);
+      var floats = takePageFloats([page]);
+      pendingSettle = null;
+      wideFloats = hasWideFloat([page]);
+      var articles = childrenNamed(page, "ARTICLE");
+      articles[articles.length - 1].setAttribute("data-ld-fill", "");
+      var parts = page[SPLIT_PARTS];
+      var cursor = page;
+      for (var guard = 0; guard < PAGINATION_LIMIT && cursor && isTall(cursor); guard += 1) {
+        var next = splitPage(cursor, notes);
+        if (next) {
+          next[MATCHED] = true;
+          parts.push(next);
+        }
+        cursor = next;
+      }
+      settlePending();
+      [page].concat(parts).forEach(function (part) {
+        placeNotes(part, notes, referencedNotes(part, notes, null));
+      });
+      restoreFloats(floats);
+    });
+  }
 
   function paginatePages(pages, serial) {
     var result = [];
@@ -2474,6 +3624,12 @@
             settlePending();
             flowInto(next, pages[index]);
             next = null;
+          } else if (!next && budget > 0 && index < pages.length && endsAtColumnStart(cursor, pages[index])) {
+            settlePending();
+            joinColumnPage(cursor, pages[index]);
+            result.pop();
+            cursor = null;
+            continue;
           }
           if (next) {
             result.push(next);
@@ -2690,9 +3846,18 @@
     token.parentNode.removeChild(token);
   }
 
+  // A space of its own (<mspace>, from math.js) stays at the end of the
+  // line before a break, so every line starts at its first character.
   function breaksBefore(items, index) {
-    var before = items[index - 1];
     var item = items[index];
+    if (/^mspace$/i.test(item.nodeName)) {
+      return false;
+    }
+    var at = index - 1;
+    while (at > 0 && /^mspace$/i.test(items[at].nodeName)) {
+      at -= 1;
+    }
+    var before = items[at];
     return (MATH_TOKEN.test(before.nodeName) && /,\s*$/.test(before.textContent)) ||
       (MATH_TOKEN.test(item.nodeName) && MATH_OPERATOR.test(item.textContent.trim().charAt(0)));
   }
@@ -2750,11 +3915,13 @@
     var changes = [];
     container.querySelectorAll("p").forEach(function (paragraph) {
       var largest = 0;
+      var smallest = Infinity;
       var family = "";
       [paragraph].concat(Array.prototype.slice.call(paragraph.querySelectorAll("span"))).forEach(function (element) {
         if (hasOwnText(element)) {
           var style = getComputedStyle(element);
           var size = parseFloat(style.fontSize) || 0;
+          smallest = Math.min(smallest, size);
           if (size > largest) {
             largest = size;
             family = style.fontFamily;
@@ -2765,7 +3932,11 @@
         return;
       }
       var own = getComputedStyle(paragraph);
-      var size = parseFloat(own.fontSize) > largest + 0.01 ? largest + "px" : "";
+      var ownSize = parseFloat(own.fontSize);
+      // A paragraph whose text is all one size larger than its mark takes
+      // that size too, unless it is numbered (its label keeps the mark's).
+      var grows = ownSize < largest - 0.01 && smallest > largest - 0.01 && !/(^|\s)docx-num-/.test(paragraph.className);
+      var size = ownSize > largest + 0.01 || grows ? largest + "px" : "";
       var font = family && own.fontFamily !== family ? family : "";
       // docx-preview gives a paragraph a min-height of its style's size
       // (w:sz), so that an empty one keeps a line; with text, the floor held
@@ -2943,42 +4114,113 @@
   // Runs set in an Aptos font that is not installed are drawn in Calibri
   // (or Carlito); letter spacing brings them to Aptos's average width (see
   // Fixups.standInSpacing). Lines in Arial, the old stand-in, were 5.6%
-  // longer than Word's and Aptos documents ran pages long.
+  // longer than Word's and Aptos documents ran pages long. Runs in a
+  // missing monospaced font (Fixups.monoAdvance) are spaced by the
+  // difference between its advance and the one of the stand-in drawn.
   function matchStandInWidths(container) {
     if (!container.querySelectorAll) {
       return;
     }
     var calibri = !isNaN(installedLineHeight("Calibri")) || !isNaN(installedLineHeight("Carlito"));
-    if (!calibri) {
-      return;
-    }
     var changes = [];
     container.querySelectorAll("p, span").forEach(function (element) {
       if (!hasOwnText(element)) {
         return;
       }
-      var family = firstFamily(getComputedStyle(element).fontFamily);
-      var spacing = Fixups.standInSpacing(family);
+      var stack = getComputedStyle(element).fontFamily;
+      var family = firstFamily(stack);
+      var spacing = calibri ? Fixups.standInSpacing(family) : 0;
       if (spacing) {
         changes.push([element, family, spacing]);
+      } else if (Fixups.monoAdvance(family)) {
+        changes.push([element, family, stack]);
       }
     });
     // Probed before any write, so the probe lays out a clean page.
     var missing = new Map();
+    var advances = new Map();
     changes.forEach(function (change) {
       if (!missing.has(change[1])) {
         missing.set(change[1], isNaN(installedLineHeight(change[1])));
       }
+      if (typeof change[2] === "string" && missing.get(change[1]) && !advances.has(change[2])) {
+        advances.set(change[2], monoStandInSpacing(change[1], change[2]));
+      }
     });
     changes.forEach(function (change) {
-      if (missing.get(change[1])) {
-        change[0].classList.add(lineClass("letter-spacing", change[2] + "em"));
+      var spacing = typeof change[2] === "string" ? advances.get(change[2]) : change[2];
+      if (missing.get(change[1]) && spacing) {
+        change[0].classList.add(lineClass("letter-spacing", spacing + "em"));
+      }
+    });
+  }
+
+  // The letter spacing, in em, that gives the family the stand-in of `stack`
+  // draws the advance of `family`; 0 when the stand-in is not monospaced.
+  function monoStandInSpacing(family, stack) {
+    var box = document.createElement("div");
+    box.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;" +
+      "contain:strict;visibility:hidden";
+    var probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;white-space:pre;font-size:1000px;display:inline-block";
+    probe.style.fontFamily = stack;
+    box.appendChild(probe);
+    document.body.appendChild(box);
+    probe.textContent = "0000000000";
+    var digits = probe.getBoundingClientRect().width / 10000;
+    probe.textContent = "iiiiiiiiii";
+    var narrow = probe.getBoundingClientRect().width / 10000;
+    document.body.removeChild(box);
+    if (!(digits > 0) || Math.abs(digits - narrow) > 0.001) {
+      return 0;
+    }
+    var spacing = Math.round((Fixups.monoAdvance(family) - digits) * 10000) / 10000;
+    return Math.abs(spacing) >= 0.001 ? spacing : 0;
+  }
+
+  // A line that holds only pictures is as tall as its tallest picture in
+  // Word. In CSS a picture sits on the baseline and the paragraph's font
+  // adds its descent and half its leading below it: a Calibri line at 1.15
+  // grew 5.6 px under each picture. Such a picture is aligned to the
+  // bottom of its line instead. Lines with text keep the baseline.
+  var PICTURE_LINE_CLASS = "ld-picture-line";
+
+  function fitPictureLines(container) {
+    if (!container.querySelectorAll) {
+      return;
+    }
+    var paragraphs = new Set();
+    container.querySelectorAll("p img").forEach(function (image) {
+      paragraphs.add(image.closest("p"));
+    });
+    paragraphs.forEach(function (paragraph) {
+      if (!paragraph || /\S/.test(paragraph.textContent) ||
+          paragraph.querySelector(ATOMIC_SELECTOR.replace("img, ", "") + ", br")) {
+        return;
+      }
+      var pictures = [];
+      var inline = Array.prototype.every.call(paragraph.querySelectorAll("img"), function (image) {
+        var holder = image.parentElement;
+        var picture = holder && holder.nodeName === "DIV" && holder.style.display === "inline-block" ? holder : image;
+        if (picture.style.float || picture.style.position === "absolute" ||
+            (picture !== image && (image.style.position === "absolute" || holder.parentElement.closest("p") !== paragraph))) {
+          return false;
+        }
+        pictures.push(picture);
+        return true;
+      });
+      if (inline && pictures.length) {
+        pictures.forEach(function (picture) {
+          picture.classList.add(PICTURE_LINE_CLASS);
+        });
       }
     });
   }
 
   // Line heights and line breaks as Word makes them, before pages are split.
   function matchWordLines(container) {
+    clipExactRows(container);
+    fitPictureLines(container);
     matchStandInWidths(container);
     fitParagraphsToRuns(container);
     setSingleLines(container);
@@ -3426,7 +4668,7 @@
   // footer (Fixups.markTitleSections); the pages split from it take these
   // instead. Each comes from rendering the section with no text and no
   // title page.
-  function renderTitleChrome(parsed, sections, options) {
+  function renderTitleChrome(parsed, sections, options, mathTrees) {
     return sections.reduce(function (promise, props) {
       return promise.then(function (list) {
         var doc = Object.create(parsed);
@@ -3440,6 +4682,7 @@
           ignoreFonts: true, renderFootnotes: false, renderEndnotes: false, renderComments: false
         });
         return window.docx.renderDocument(doc, chromeOptions).then(function (nodes) {
+          placeEquations(nodes, mathTrees);
           var page = null;
           nodes.forEach(function (node) {
             if (!page && node.querySelector) {
@@ -3563,9 +4806,227 @@
     nearPending = [];
   }
 
+  // Text kept on its page at any zoom. Pages are split at 100%, and a
+  // section of a split page keeps the height it was measured at; what does
+  // not fit in that height goes to a column beside the section, past the
+  // page's edge, which the page clips (reader.css). Drawn at another zoom,
+  // lines and table rows can take a little more room: at 90% rows 35 to 60
+  // of a long table went there and never showed. A section with text past
+  // its edge grows until the text is back inside it, and its page grows
+  // with it. Pages are looked at two frames after they come on screen, once
+  // drawn, and the ones on screen again after each change of zoom. At 100%
+  // nothing is looked at, and each grown section gets its measured height
+  // back. The Android app's android-host.js does the same for its fit zoom.
+  var KEPT = "__ldKept";
+  var MEASURED_HEIGHT = "__ldMeasuredHeight";
+  var ON_SCREEN = "__ldOnScreen";
+  var KEEP_STEPS = 12;
+  var keepPages = null;
+  var keepGrown = [];
+  var keepObserver = null;
+  var keepZoom = 1;
+
+  // Pages added to a document shown at a zoom other than 100% (split while
+  // it loads) are kept on their page as the others are.
+  function keepNewPages() {
+    if (keepObserver) {
+      keepObserver.disconnect();
+      keepObserver = null;
+    }
+    keepPages = null;
+    var zoom = keepZoom;
+    keepZoom = 1;
+    keepTextOnPages(zoom);
+  }
+
+  function stopKeepingOnPage() {
+    if (keepObserver) {
+      keepObserver.disconnect();
+      keepObserver = null;
+    }
+    keepPages = null;
+    keepGrown = [];
+    keepZoom = 1;
+  }
+
+  // How far, in the section's own CSS pixels, its content reaches into
+  // columns past its right edge, or 0. Boxes are compared with the
+  // section's own box, so the zoom cancels out.
+  function overflowPastEdge(article) {
+    var box = article.getBoundingClientRect();
+    if (!(box.height > 0) || !(box.width > 0)) {
+      return 0;
+    }
+    var top = Infinity;
+    var bottom = -Infinity;
+    for (var node = article.lastElementChild; node; node = node.previousElementSibling) {
+      var rects = node.getClientRects();
+      var past = false;
+      for (var index = 0; index < rects.length; index += 1) {
+        var rect = rects[index];
+        if (rect.width > 0 && rect.left >= box.right - 0.5) {
+          past = true;
+          top = Math.min(top, rect.top);
+          bottom = Math.max(bottom, rect.bottom);
+        }
+      }
+      if (!past) {
+        break;
+      }
+    }
+    if (!(bottom > top)) {
+      return 0;
+    }
+    return (bottom - top) * article.offsetHeight / box.height;
+  }
+
+  function growToFit(article) {
+    for (var step = 0; step < KEEP_STEPS; step += 1) {
+      var over = overflowPastEdge(article);
+      var height = parseFloat(article.style.height);
+      if (!over || !(height > 0)) {
+        return;
+      }
+      if (!(MEASURED_HEIGHT in article)) {
+        article[MEASURED_HEIGHT] = article.style.height;
+        keepGrown.push(article);
+      }
+      article.style.height = height + Math.ceil(over / columnCount(article)) + 1 + "px";
+    }
+  }
+
+  function keepTextOnPage(page) {
+    if (page[KEPT] || keepZoom === 1) {
+      return;
+    }
+    page[KEPT] = true;
+    for (var article = page.firstElementChild; article; article = article.nextElementSibling) {
+      if (article.nodeName === "ARTICLE" && article.style.height) {
+        growToFit(article);
+      }
+    }
+  }
+
+  function keepTextOnPageWhenDrawn(page) {
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        if (page[ON_SCREEN] && keepPages && keepPages.indexOf(page) >= 0) {
+          keepTextOnPage(page);
+        }
+      });
+    });
+  }
+
+  function keepTextOnPages(factor) {
+    var zoom = Math.abs(factor - 1) < 0.001 ? 1 : factor;
+    if (zoom === keepZoom) {
+      return;
+    }
+    keepZoom = zoom;
+    keepGrown.splice(0).forEach(function (article) {
+      article.style.height = article[MEASURED_HEIGHT];
+      delete article[MEASURED_HEIGHT];
+    });
+    if (zoom === 1 && !keepPages) {
+      return;
+    }
+    if (!keepPages) {
+      keepPages = Array.prototype.filter.call(elements.docBody.querySelectorAll(".docx-wrapper > section.docx"), function (page) {
+        for (var child = page.firstElementChild; child; child = child.nextElementSibling) {
+          if (child.nodeName === "ARTICLE" && child.style.height) {
+            return true;
+          }
+        }
+        return false;
+      });
+    }
+    keepPages.forEach(function (page) {
+      page[KEPT] = false;
+    });
+    if (zoom === 1 || !keepPages.length) {
+      return;
+    }
+    if (typeof IntersectionObserver !== "function") {
+      keepPages.forEach(keepTextOnPage);
+      return;
+    }
+    if (!keepObserver) {
+      keepObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          entry.target[ON_SCREEN] = entry.isIntersecting;
+          if (entry.isIntersecting) {
+            keepTextOnPageWhenDrawn(entry.target);
+          }
+        });
+      }, { root: elements.docScroller });
+      keepPages.forEach(function (page) {
+        keepObserver.observe(page);
+      });
+      return;
+    }
+    keepPages.forEach(function (page) {
+      if (page[ON_SCREEN]) {
+        keepTextOnPageWhenDrawn(page);
+      }
+    });
+  }
+
+  // The observer can miss a page scrolled to at once (matchPagesNearWindow);
+  // each scroll also looks at the waiting pages in the window.
+  function keepPagesInWindow() {
+    if (!keepObserver || keepZoom === 1) {
+      return;
+    }
+    var view = null;
+    keepPages.forEach(function (page) {
+      if (page[KEPT]) {
+        return;
+      }
+      view = view || elements.docScroller.getBoundingClientRect();
+      var box = page.getBoundingClientRect();
+      if (box.bottom > view.top && box.top < view.bottom) {
+        page[ON_SCREEN] = true;
+        keepTextOnPageWhenDrawn(page);
+      }
+    });
+  }
+
+  // docx-preview starts a page at a paragraph with "page break before" even
+  // where the document starts or a page break comes just before it, and
+  // leaves a page with nothing on it. Word starts no page there: the
+  // paragraph is at the top of a page already, and a blank page showed
+  // before it. The page goes, and its header and footer,
+  // which docx-preview chose for its place (a section's first page, an even
+  // page), go to the page after it.
+  function dropEmptyPages(pages) {
+    return pages.filter(function (page, index) {
+      var next = pages[index + 1];
+      var articles = childrenNamed(page, "ARTICLE");
+      if (!next || !articles.length || articles.some(function (article) {
+        return article.firstChild;
+      })) {
+        return true;
+      }
+      ["HEADER", "FOOTER"].forEach(function (name) {
+        var own = childrenNamed(page, name)[0];
+        var theirs = childrenNamed(next, name)[0];
+        if (own && theirs) {
+          next.replaceChild(own, theirs);
+        } else if (own) {
+          next.insertBefore(own, name === "HEADER" ? next.firstChild : null);
+        } else if (theirs) {
+          next.removeChild(theirs);
+        }
+      });
+      page.parentNode.removeChild(page);
+      return false;
+    });
+  }
+
   function attachDocument(nodes, view, serial, hyphenate) {
     clearSearch();
     stopMatchingNear();
+    stopKeepingOnPage();
     root.dataset.view = view;
     elements.docBody.toggleAttribute("data-ld-hyphenate", !!hyphenate);
     revokeBlobUrls(blobUrls);
@@ -3584,9 +5045,9 @@
     var wrapper = body.filter(function (node) {
       return node.classList && node.classList.contains("docx-wrapper");
     })[0];
-    var pages = wrapper ? Array.prototype.filter.call(wrapper.children, function (child) {
+    var pages = dropEmptyPages(wrapper ? Array.prototype.filter.call(wrapper.children, function (child) {
       return child.nodeName === "SECTION";
-    }) : [];
+    }) : []);
     elements.docStyles.replaceChildren.apply(elements.docStyles, styles);
     markTitlePages(pages);
     if (pages.length <= PROGRESSIVE_PAGES) {
@@ -3612,7 +5073,13 @@
     });
     elements.docBody.replaceChildren.apply(elements.docBody, body);
     body.forEach(matchWordLines);
+    pages.slice(0, FIRST_BATCH).forEach(function (page) {
+      page[MATCHED] = true;
+    });
+    // The first screen's pages may be split after it is shown.
+    keepFieldSources = view === "page";
     prepareDocumentDom(pages.slice(0, FIRST_BATCH), 0, pages.length);
+    keepFieldSources = false;
     showLoadingPages(current && current.report);
     // In the hidden pane every paragraph is 0 wide, so no tab got a width and
     // a contents page lost its leaders, and no equation could be measured.
@@ -3625,20 +5092,106 @@
     });
     var startTop = elements.docScroller.scrollTop;
     var next = 0;
+    // Tall pages are split in `stage` (TALL_PAGE), the first screen's in the
+    // first step, after it is shown; `added` counts the pages split off.
+    var stage = null;
+    var added = 0;
+    var candidates = [];
+    // Splits the tall pages of `batch` where they are (in the document, or
+    // out of it) and returns the batch with the new pages after theirs.
+    function splitBatch(batch) {
+      var picked = candidates.length ? batch.filter(function (page) {
+        return candidates.indexOf(page) >= 0;
+      }) : [];
+      if (!picked.length) {
+        return batch;
+      }
+      if (!stage) {
+        stage = wrapper.cloneNode(false);
+        stage.style.cssText = "position: fixed; left: 0; top: 0; visibility: hidden;";
+        stage.setAttribute("aria-hidden", "true");
+      }
+      var marks = picked.map(function (page) {
+        var mark = document.createComment("");
+        if (page.parentNode) {
+          page.parentNode.insertBefore(mark, page);
+        }
+        return mark;
+      });
+      elements.docBody.appendChild(stage);
+      splitTallPages(picked, stage);
+      elements.docBody.removeChild(stage);
+      var out = [];
+      batch.forEach(function (page) {
+        out.push(page);
+        var at = picked.indexOf(page);
+        if (at < 0) {
+          return;
+        }
+        var mark = marks[at];
+        page[SPLIT_PARTS].forEach(function (part) {
+          out.push(part);
+        });
+        if (mark.parentNode) {
+          [page].concat(page[SPLIT_PARTS]).forEach(function (node) {
+            mark.parentNode.insertBefore(node, mark);
+          });
+          mark.parentNode.removeChild(mark);
+        } else {
+          stage.removeChild(page);
+          page[SPLIT_PARTS].forEach(function (part) {
+            stage.removeChild(part);
+          });
+        }
+        page[SPLIT_PARTS] = null;
+      });
+      return out;
+    }
     return new Promise(function (resolve) {
       function step() {
         if (serial !== renderSerial) {
+          keepFieldSources = false;
           resolve(null);
           return;
         }
+        if (next === 0 && view === "page") {
+          candidates = mayBeTallPages(pages);
+          keepFieldSources = candidates.length > 0;
+          var shown = pages.slice(0, FIRST_BATCH);
+          if (!keepFieldSources) {
+            shown.forEach(function (page) {
+              page[PAGE_FIELDS] = null;
+            });
+          }
+          var top = elements.docScroller.scrollTop;
+          var lazy = shown.filter(function (page) {
+            return candidates.indexOf(page) >= 0 && page.classList.contains("ld-lazy");
+          });
+          lazy.forEach(function (page) {
+            page.classList.remove("ld-lazy");
+          });
+          var firstOut = splitBatch(shown);
+          lazy.forEach(function (page) {
+            page.classList.add("ld-lazy");
+          });
+          elements.docScroller.scrollTop = top;
+          if (firstOut.length > shown.length) {
+            added += firstOut.length - shown.length;
+            prepareDocumentDom(firstOut, 0, pages.length + added);
+          }
+        }
         var batch = later.slice(next, next + BATCH);
+        var out = splitBatch(batch);
         var fragment = document.createDocumentFragment();
-        batch.forEach(function (page) {
+        out.forEach(function (page) {
           fragment.appendChild(page);
         });
         wrapper.appendChild(fragment);
-        matchWhenNear(batch);
-        prepareDocumentDom(batch, FIRST_BATCH + next, pages.length);
+        matchWhenNear(out.filter(function (page) {
+          return !page[MATCHED];
+        }));
+        prepareDocumentDom(out, FIRST_BATCH + next + added, pages.length + added);
+        added += out.length - batch.length;
         // Lay out this batch now. WebKit lays out pages below the window
         // only when something asks, so without this the whole document was
         // laid out in one long task when the render finished.
@@ -3649,6 +5202,15 @@
             window.setTimeout(step, 0);
           });
         } else {
+          if (added) {
+            // Numbers for the pages the splits added, and their text kept on
+            // the page at the zoom shown.
+            childrenNamed(wrapper, "SECTION").forEach(function (page, index, all) {
+              numberPageFields(page, index + 1, all.length);
+            });
+            keepNewPages();
+          }
+          keepFieldSources = false;
           resolve({ movedWhileLoading: elements.docScroller.scrollTop !== startTop });
         }
       }
@@ -3679,16 +5241,19 @@
     var pages = elements.docBody.querySelectorAll(".docx-wrapper > section.docx").length;
     expected.pages = pages;
     var size = formatBytes(expected.report.sourceBytes);
-    var meta = [];
-    if (size) {
-      meta.push(size);
-    }
-    if (currentView === "page") {
-      meta.push(pages === 1 ? "1 page" : pages + " pages");
-    } else {
-      meta.push("Reading view");
-    }
-    setIdentity(expected.fileName || "Untitled", meta.join(" · "), expected.displayPath);
+    var view = currentView;
+    setIdentity(expected.fileName, function () {
+      var meta = [];
+      if (size) {
+        meta.push(size);
+      }
+      if (view === "page") {
+        meta.push(pages === 1 ? t("identity.onePage") : t("identity.pages", { count: pages }));
+      } else {
+        meta.push(t("identity.readingView"));
+      }
+      return meta.join(" · ");
+    }, expected.displayPath);
 
     elements.statePane.hidden = true;
     elements.readerPane.hidden = false;
@@ -3699,6 +5264,8 @@
     setControlsEnabled(true);
     updateViewButtons();
     buildOutline(expected.report);
+    expected.fidelityReport = hasEquations(expected.report)
+      ? withMissedEquations(expected.report, countMissedEquations()) : null;
     updateFidelity(firstRender);
     applyZoom(false);
     elements.docBody.setAttribute("aria-busy", "false");
@@ -3780,23 +5347,48 @@
 
   // PAGE, NUMPAGES, and SECTIONPAGES results arrive as markers (fixups.js
   // markPageFields); each page gets its own number here.
+  // While a long document with pages that may be split loads
+  // (keepFieldSources), each page keeps its fields' text with the markers,
+  // so that its pages can be numbered again (splitTallPages).
+  var PAGE_FIELDS = "__ldPageFields";
+  var keepFieldSources = false;
+
   function numberPageFields(page, pageNumber, pageCount) {
-    var walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
-    var node;
-    var filled = [];
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue.indexOf(Fixups.PAGE_FIELD_START) >= 0) {
-        filled.push(node);
+    var fields = page[PAGE_FIELDS];
+    if (!fields) {
+      fields = [];
+      var walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      var node;
+      while ((node = walker.nextNode())) {
+        if (node.nodeValue.indexOf(Fixups.PAGE_FIELD_START) >= 0) {
+          fields.push({ text: node, source: node.nodeValue });
+        }
+      }
+      if (keepFieldSources) {
+        page[PAGE_FIELDS] = fields;
       }
     }
-    filled.forEach(function (text) {
-      var saved = text.nodeValue.replace(/\ue000[^:\ue001]*:/g, "").replace(/\ue001/g, "").length;
-      text.nodeValue = Fixups.fillPageFields(text.nodeValue, pageNumber, pageCount);
+    fields.forEach(function (field) {
+      var text = field.text;
+      var saved = field.source.replace(/\ue000[^:\ue001]*:/g, "").replace(/\ue001/g, "").length;
+      text.nodeValue = Fixups.fillPageFields(field.source, pageNumber, pageCount);
       var paragraph = text.parentNode && text.parentNode.closest ? text.parentNode.closest("p") : null;
       if (paragraph && text.nodeValue.length !== saved) {
         refitFieldTabs(paragraph, text.nodeValue.length - saved);
       }
     });
+  }
+
+  // Puts a numbered page's fields back as docx-preview wrote them.
+  function resetPageFields(page) {
+    (page[PAGE_FIELDS] || []).forEach(function (field) {
+      field.text.nodeValue = field.source;
+      var paragraph = field.text.parentNode && field.text.parentNode.closest ? field.text.parentNode.closest("p") : null;
+      if (paragraph) {
+        refitFieldTabs(paragraph, 0);
+      }
+    });
+    page[PAGE_FIELDS] = null;
   }
 
   // Prepares newly attached pages: lazy layout, page numbers, document ids
@@ -3843,7 +5435,7 @@
       // Anything else reads as plain text and cannot be activated.
       link.removeAttribute("href");
       link.dataset.ldLink = "none";
-      link.setAttribute("title", "LeanDoc opens only web and email links.");
+      link.setAttribute("title", t("link.blocked"));
     }
   }
 
@@ -3881,7 +5473,8 @@
   }
 
   function updateFidelity(firstRender) {
-    var info = current && current.report ? Wording.describeFidelity(current.report) : null;
+    var report = current && (current.fidelityReport || current.report);
+    var info = report ? Wording.describeFidelity(report, language) : null;
     if (!info) {
       elements.fidelityBar.hidden = true;
       return;
@@ -3896,9 +5489,10 @@
     }
     elements.fidelityCollapse.setAttribute("aria-expanded", collapsed ? "false" : "true");
     elements.fidelityCollapse.setAttribute("aria-label",
-      collapsed ? "Expand fidelity notes" : "Collapse fidelity notes");
-    elements.fidelityCollapse.title = collapsed ? "Expand" : "Collapse";
+      t(collapsed ? "fidelity.expandLabel" : "fidelity.collapseLabel"));
+    elements.fidelityCollapse.title = t(collapsed ? "fidelity.expand" : "fidelity.collapse");
     elements.fidelityDetails.hidden = collapsed;
+    labelFidelityDetails();
 
     var fragment = document.createDocumentFragment();
     info.items.forEach(function (item) {
@@ -3939,8 +5533,13 @@
   function toggleFidelityDetails() {
     var expanded = elements.fidelityDetails.getAttribute("aria-expanded") === "true";
     elements.fidelityDetails.setAttribute("aria-expanded", expanded ? "false" : "true");
-    elements.fidelityDetails.textContent = expanded ? "Details" : "Hide details";
+    labelFidelityDetails();
     elements.fidelityList.hidden = expanded;
+  }
+
+  function labelFidelityDetails() {
+    var expanded = elements.fidelityDetails.getAttribute("aria-expanded") === "true";
+    elements.fidelityDetails.textContent = t(expanded ? "fidelity.hideDetails" : "fidelity.details");
   }
 
   // Outline
@@ -4039,7 +5638,7 @@
       link.href = "#";
       link.dataset.index = String(outlineEntries.length);
       link.dataset.level = String(entry.level);
-      link.textContent = entry.text || "Untitled section";
+      link.textContent = entry.text || t("outline.untitled");
       link.title = entry.text;
       item.appendChild(link);
       fragment.appendChild(item);
@@ -4151,6 +5750,12 @@
     pinnedOutline = { index: index, scrollTop: elements.docScroller.scrollTop };
   }
 
+  function labelOutlineToggle() {
+    var label = t(elements.outline.hasAttribute("data-collapsed") ? "outline.show" : "outline.hide");
+    elements.outlineToggle.setAttribute("aria-label", label);
+    elements.outlineToggle.title = label;
+  }
+
   function toggleOutline() {
     var collapsed = !elements.outline.hasAttribute("data-collapsed");
     if (collapsed) {
@@ -4159,8 +5764,7 @@
       elements.outline.removeAttribute("data-collapsed");
     }
     elements.outlineToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    elements.outlineToggle.setAttribute("aria-label", collapsed ? "Show outline" : "Hide outline");
-    elements.outlineToggle.title = collapsed ? "Show outline" : "Hide outline";
+    labelOutlineToggle();
     if (zoomMode !== "fixed") {
       applyZoom(true);
     }
@@ -4168,14 +5772,60 @@
 
   // Views and zoom
 
+  // The page view lays out Word's page geometry, which an OpenDocument
+  // file's package does not carry: such a file is shown in the reading view.
+  function pageViewUnavailable() {
+    return !!current && !current.fallback && !!current.report && current.report.kind === "odt";
+  }
+
+  // Sets the view for the document now in `current`, before it renders:
+  // the reading view for an OpenDocument file, the user's view otherwise.
+  function applyDocumentView() {
+    var next = pageViewUnavailable() ? "reading" : userView;
+    if (next !== currentView) {
+      currentView = next;
+      if (!displayed) {
+        root.dataset.view = next;
+      }
+    }
+    updateViewButtons();
+  }
+
   function updateViewButtons() {
+    var unavailable = pageViewUnavailable();
     elements.viewPage.setAttribute("aria-pressed", currentView === "page" ? "true" : "false");
     elements.viewReading.setAttribute("aria-pressed", currentView === "reading" ? "true" : "false");
+    if (unavailable) {
+      elements.viewPage.setAttribute("aria-disabled", "true");
+      elements.viewPage.title = t("view.pageWordOnly");
+    } else {
+      elements.viewPage.removeAttribute("aria-disabled");
+      elements.viewPage.title = shortcut(t("view.pageTitle"));
+    }
+    elements.settingsPanel.querySelectorAll('input[name="settings-view"]').forEach(function (input) {
+      if (input.value === "page") {
+        input.disabled = elements.viewReading.disabled || unavailable;
+        input.parentNode.title = unavailable ? t("view.pageWordOnly") : "";
+      }
+    });
     updateSettingsPanel();
   }
 
   function setView(view, fromUser) {
     var next = view === "reading" ? "reading" : "page";
+    if (pageViewUnavailable()) {
+      // An OpenDocument file stays in the reading view. A saved view the
+      // host sends applies to the next Word file; a click on the page
+      // control says why it does nothing.
+      if (!fromUser) {
+        userView = next;
+      } else if (next === "page") {
+        showStatus(t("view.pageWordOnly"), "info");
+      }
+      updateViewButtons();
+      return;
+    }
+    userView = next;
     if (next === currentView) {
       updateViewButtons();
       return;
@@ -4233,13 +5883,9 @@
   function updateZoomLabel(factor) {
     var percent = Math.round(factor * 100) + "%";
     elements.zoomValue.textContent = percent;
-    var next = zoomMode === "fit" ? "100%" : "fit width";
     elements.zoomValue.setAttribute("aria-label",
-      "Zoom " + percent + (zoomMode === "fit" ? ", fit width" : "") +
-      ". Activate for " + next + ".");
-    elements.zoomValue.title = shortcut(zoomMode === "fit"
-      ? "Fit width. Activate for 100% (Ctrl+0 resets)"
-      : "Activate to fit width (Ctrl+0 resets)");
+      t(zoomMode === "fit" ? "zoom.valueLabelFit" : "zoom.valueLabelAuto", { percent: percent }));
+    elements.zoomValue.title = shortcut(t(zoomMode === "fit" ? "zoom.fitTitle" : "zoom.autoTitle"));
     elements.settingsZoomValue.textContent = percent;
     if (displayed) {
       elements.zoomOut.disabled = factor <= ZOOM_STEPS[0] + 0.001;
@@ -4279,6 +5925,7 @@
       var identity = Math.abs(factor - 1) < 0.001;
       if (supportsZoom) {
         wrapper.style.zoom = identity ? "" : String(factor);
+        keepTextOnPages(factor);
       } else {
         // Without CSS zoom: scale, and reserve the scaled size for scrolling.
         wrapper.style.transformOrigin = factor < 1 ? "50% 0" : "0 0";
@@ -4640,21 +6287,22 @@
       return;
     }
     writeClipboardText(documentText()).then(function () {
-      announce("Document copied as text.");
-      showStatus("Document copied as text.", "info");
+      announce(t("copy.done"));
+      showStatus(t("copy.done"), "info");
     }, function () {
-      showStatus("LeanDoc could not copy to the clipboard.", "error");
+      showStatus(t("copy.failed"), "error");
     });
   }
 
   // Tabs
 
   function tabLabel(tab, duplicateNames) {
+    var name = tab.name || t("identity.untitled");
     if (!duplicateNames.has(tab.name.toLocaleLowerCase())) {
-      return tab.name;
+      return name;
     }
     var parts = tab.path.split(/[\\/]/).filter(Boolean);
-    return parts.length > 1 ? tab.name + " · " + parts[parts.length - 2] : tab.name;
+    return parts.length > 1 ? name + " · " + parts[parts.length - 2] : name;
   }
 
   function renderTabs() {
@@ -4687,7 +6335,7 @@
       close.className = "tab-close";
       // A tab may not contain a control (ARIA), so the close button is for
       // the pointer only; the keyboard closes a tab with Delete or Ctrl+W.
-      close.title = shortcut("Close (Ctrl+W)");
+      close.title = shortcut(t("tabs.closeTitle"));
       close.setAttribute("aria-hidden", "true");
       item.setAttribute("aria-keyshortcuts", isMac ? "Delete Meta+W" : "Delete Control+W");
       item.append(label, close);
@@ -4712,7 +6360,7 @@
       .map(function (tab) {
         return {
           id: tab.id,
-          name: String(tab.name || "Untitled"),
+          name: String(tab.name || ""),
           path: String(tab.path || "")
         };
       });
@@ -4814,7 +6462,13 @@
         receiveEmpty(data);
         break;
       case "status":
-        showStatus(String(data.message || ""), data.tone);
+        showStatus(Strings ? Strings.hostText(language, data.message) : String(data.message || ""), data.tone);
+        break;
+      case "update":
+        receiveUpdate(data);
+        break;
+      case "firstRun":
+        receiveFirstRun(data);
         break;
       default:
         break;
@@ -4825,6 +6479,37 @@
 
   elements.openButton.addEventListener("click", function () {
     post({ type: "open" });
+  });
+  // The host opens the release page it builds from the version it found;
+  // the page never names a URL.
+  elements.updateOpen.addEventListener("click", function () {
+    if (pendingUpdate) {
+      post({ type: "openRelease", version: pendingUpdate.version });
+    }
+  });
+  elements.updateDismiss.addEventListener("click", dismissUpdate);
+  elements.settingsDefaultAppButton.addEventListener("click", function () {
+    if (defaultAppAvailable) {
+      post({ type: "openDefaultApps" });
+    }
+  });
+  elements.firstRunSave.addEventListener("click", function () {
+    answerFirstRun("save");
+  });
+  elements.firstRunLater.addEventListener("click", function () {
+    answerFirstRun("later");
+  });
+  elements.firstRunNever.addEventListener("click", function () {
+    answerFirstRun("never");
+  });
+  elements.settingsUpdateCheck.addEventListener("change", function () {
+    updateCheck.enabled = elements.settingsUpdateCheck.checked;
+    post({ type: "setUpdateCheck", enabled: updateCheck.enabled });
+    if (!updateCheck.enabled) {
+      forgetUpdate();
+    } else {
+      dropFirstRunUpdatePart();
+    }
   });
   elements.stateOpenButton.addEventListener("click", function () {
     post({ type: "open" });
@@ -4887,6 +6572,7 @@
   elements.docScroller.addEventListener("scroll", scheduleOutlineUpdate, { passive: true });
   elements.docScroller.addEventListener("scroll", scheduleOutlineSettle, { passive: true });
   elements.docScroller.addEventListener("scroll", matchPagesNearWindow, { passive: true });
+  elements.docScroller.addEventListener("scroll", keepPagesInWindow, { passive: true });
   elements.docScroller.addEventListener("blur", function () {
     elements.docScroller.classList.remove("quiet-focus");
   });
@@ -5026,9 +6712,9 @@
   }
 
   var readerShortcuts = [
-    { group: "Reader", keys: "Ctrl+O", label: "Open a document",
+    { group: "group.reader", keys: "Ctrl+O", label: "shortcut.open",
       match: plainModifier("o"), run: function () { post({ type: "open" }); } },
-    { group: "Reader", keys: "Ctrl+F", label: "Find in the document",
+    { group: "group.reader", keys: "Ctrl+F", label: "shortcut.find",
       match: plainModifier("f"),
       run: function () {
         if (!elements.findInput.disabled) {
@@ -5036,18 +6722,18 @@
           elements.findInput.select();
         }
       } },
-    { group: "Reader", keys: "F3", label: "Next match",
+    { group: "group.reader", keys: "F3", label: "shortcut.nextMatch",
       match: function (event) { return event.key === "F3" && !event.shiftKey; },
       run: function () { moveSearch(1); } },
-    { group: "Reader", keys: "Shift+F3", label: "Previous match",
+    { group: "group.reader", keys: "Shift+F3", label: "shortcut.previousMatch",
       match: function (event) { return event.key === "F3" && event.shiftKey; },
       run: function () { moveSearch(-1); } },
-    { group: "Reader", keys: "F5", label: "Reload from disk",
+    { group: "group.reader", keys: "F5", label: "shortcut.reload",
       match: function (event) { return event.key === "F5"; },
       run: function () { post({ type: "reload" }); } },
-    { group: "Reader", keys: "Ctrl+R", label: "Reload from disk",
+    { group: "group.reader", keys: "Ctrl+R", label: "shortcut.reload",
       match: plainModifier("r"), run: function () { post({ type: "reload" }); } },
-    { group: "Reader", keys: "Ctrl+Shift+V", label: "Switch page and reading view",
+    { group: "group.reader", keys: "Ctrl+Shift+V", label: "shortcut.switchView",
       // In the find box the keys paste as plain text.
       match: function (event) {
         return shiftModifier("v")(event) && event.target !== elements.findInput;
@@ -5057,56 +6743,56 @@
           setView(currentView === "page" ? "reading" : "page", true);
         }
       } },
-    { group: "Reader", keys: "Ctrl+Shift+T", label: "Change the theme",
+    { group: "group.reader", keys: "Ctrl+Shift+T", label: "shortcut.theme",
       match: shiftModifier("t"), run: cycleTheme },
-    { group: "Reader", keys: "Ctrl+Shift+E", label: "Open in the editor",
+    { group: "group.reader", keys: "Ctrl+Shift+E", label: "shortcut.editor",
       match: shiftModifier("e"), run: openInEditor },
-    { group: "Reader", keys: "Ctrl+Shift+C", label: "Copy all text",
+    { group: "group.reader", keys: "Ctrl+Shift+C", label: "shortcut.copy",
       match: shiftModifier("c"), run: copyAll },
-    { group: "Reader", keys: "Ctrl++", label: "Zoom in",
+    { group: "group.reader", keys: "Ctrl++", label: "shortcut.zoomIn",
       match: function (event) {
         return modifier(event) && !event.altKey && (event.key === "+" || event.key === "=");
       },
       run: function () { stepZoom(1); } },
-    { group: "Reader", keys: "Ctrl+-", label: "Zoom out",
+    { group: "group.reader", keys: "Ctrl+-", label: "shortcut.zoomOut",
       match: function (event) {
         return modifier(event) && !event.altKey && (event.key === "-" || event.key === "_");
       },
       run: function () { stepZoom(-1); } },
-    { group: "Reader", keys: "Ctrl+0", label: "Reset the zoom",
+    { group: "group.reader", keys: "Ctrl+0", label: "shortcut.zoomReset",
       match: function (event) { return modifier(event) && !event.altKey && event.key === "0"; },
       run: resetZoom },
-    { group: "Reader", keys: "Ctrl+/", label: "Settings and shortcuts",
+    { group: "group.reader", keys: "Ctrl+/", label: "shortcut.settings",
       match: function (event) { return modifier(event) && !event.altKey && event.key === "/"; },
       run: function () { openSettings(false); } },
-    { group: "Reader", keys: "F1", label: "Settings and shortcuts",
+    { group: "group.reader", keys: "F1", label: "shortcut.settings",
       match: function (event) { return event.key === "F1" && !modifier(event) && !event.altKey; },
       run: function () { openSettings(false); } },
-    { group: "Settings panel", keys: "Esc", label: "Close the settings panel",
+    { group: "group.settings", keys: "Esc", label: "shortcut.closePanel",
       match: function (event) { return event.key === "Escape" && !elements.settingsPanel.hidden; },
       run: function () { closeSettings(true); } },
-    { group: "Tabs", keys: "Ctrl+Tab", label: "Next tab", available: tabsAvailable,
+    { group: "group.tabs", keys: "Ctrl+Tab", label: "shortcut.nextTab", available: tabsAvailable,
       match: function (event) {
         return event.ctrlKey && !event.shiftKey && event.key === "Tab" && enoughTabs();
       },
       run: function () { cycleTab(1); } },
-    { group: "Tabs", keys: "Ctrl+Shift+Tab", label: "Previous tab", available: tabsAvailable,
+    { group: "group.tabs", keys: "Ctrl+Shift+Tab", label: "shortcut.previousTab", available: tabsAvailable,
       match: function (event) {
         return event.ctrlKey && event.shiftKey && event.key === "Tab" && enoughTabs();
       },
       run: function () { cycleTab(-1); } },
-    { group: "Tabs", keys: "Ctrl+Page Down", label: "Next tab", available: tabsAvailable,
+    { group: "group.tabs", keys: "Ctrl+Page Down", label: "shortcut.nextTab", available: tabsAvailable,
       match: function (event) { return event.ctrlKey && event.key === "PageDown" && enoughTabs(); },
       run: function () { cycleTab(1); } },
-    { group: "Tabs", keys: "Ctrl+Page Up", label: "Previous tab", available: tabsAvailable,
+    { group: "group.tabs", keys: "Ctrl+Page Up", label: "shortcut.previousTab", available: tabsAvailable,
       match: function (event) { return event.ctrlKey && event.key === "PageUp" && enoughTabs(); },
       run: function () { cycleTab(-1); } },
-    { group: "Tabs", keys: "Ctrl+W", label: "Close the tab", available: tabsAvailable,
+    { group: "group.tabs", keys: "Ctrl+W", label: "shortcut.closeTab", available: tabsAvailable,
       match: function (event) {
         return plainModifier("w")(event) && host.tabs && idKey(activeTabId) !== "";
       },
       run: function () { closeTab(activeTabId); } },
-    { group: "Tabs", keys: "Ctrl+1 to Ctrl+8", label: "Go to a tab by position",
+    { group: "group.tabs", keys: "key.tabRange", label: "shortcut.tabByPosition",
       available: tabsAvailable,
       match: function (event) {
         return modifier(event) && !event.shiftKey && !event.altKey && /^[1-8]$/.test(event.key) &&
@@ -5118,7 +6804,7 @@
           selectTab(target.id, false);
         }
       } },
-    { group: "Tabs", keys: "Ctrl+9", label: "Go to the last tab", available: tabsAvailable,
+    { group: "group.tabs", keys: "Ctrl+9", label: "shortcut.lastTab", available: tabsAvailable,
       match: function (event) {
         return modifier(event) && !event.shiftKey && !event.altKey && event.key === "9" &&
           enoughTabs();
@@ -5127,13 +6813,13 @@
   ];
 
   var findShortcuts = [
-    { group: "Find box", keys: "Enter", label: "Next match",
+    { group: "group.find", keys: "Enter", label: "shortcut.nextMatch",
       match: function (event) { return event.key === "Enter" && !event.shiftKey; },
       run: function () { moveSearch(1); } },
-    { group: "Find box", keys: "Shift+Enter", label: "Previous match",
+    { group: "group.find", keys: "Shift+Enter", label: "shortcut.previousMatch",
       match: function (event) { return event.key === "Enter" && event.shiftKey; },
       run: function () { moveSearch(-1); } },
-    { group: "Find box", keys: "Esc", label: "Clear the search",
+    { group: "group.find", keys: "Esc", label: "shortcut.clearSearch",
       match: function (event) { return event.key === "Escape"; },
       run: function () {
         elements.findInput.value = "";
@@ -5143,31 +6829,31 @@
   ];
 
   var tabStripShortcuts = [
-    { group: "Tab strip", keys: "Right arrow", label: "Next tab", available: tabsAvailable,
+    { group: "group.tabStrip", keys: "key.rightArrow", label: "shortcut.nextTab", available: tabsAvailable,
       match: function (event) { return event.key === "ArrowRight"; },
       run: function (_event, _id, index) { selectTab(tabs[(index + 1) % tabs.length].id, true); } },
-    { group: "Tab strip", keys: "Left arrow", label: "Previous tab", available: tabsAvailable,
+    { group: "group.tabStrip", keys: "key.leftArrow", label: "shortcut.previousTab", available: tabsAvailable,
       match: function (event) { return event.key === "ArrowLeft"; },
       run: function (_event, _id, index) {
         selectTab(tabs[(index - 1 + tabs.length) % tabs.length].id, true);
       } },
-    { group: "Tab strip", keys: "Home", label: "First tab", available: tabsAvailable,
+    { group: "group.tabStrip", keys: "Home", label: "shortcut.firstTab", available: tabsAvailable,
       match: function (event) { return event.key === "Home"; },
       run: function () { selectTab(tabs[0].id, true); } },
-    { group: "Tab strip", keys: "End", label: "Last tab", available: tabsAvailable,
+    { group: "group.tabStrip", keys: "End", label: "shortcut.lastTabStrip", available: tabsAvailable,
       match: function (event) { return event.key === "End"; },
       run: function () { selectTab(tabs[tabs.length - 1].id, true); } },
-    { group: "Tab strip", keys: "Delete", label: "Close the tab", available: tabsAvailable,
+    { group: "group.tabStrip", keys: "Delete", label: "shortcut.closeTab", available: tabsAvailable,
       match: function (event) { return event.key === "Delete"; },
       run: function (_event, id) { closeTab(id); } }
   ];
 
   // macOS handles these through its menu bar before the page sees them.
   var MAC_MENU_SHORTCUTS = [
-    { keys: "Cmd+W", label: "Close the window" },
-    { keys: "Cmd+M", label: "Minimize the window" },
-    { keys: "Cmd+H", label: "Hide LeanDoc" },
-    { keys: "Cmd+Q", label: "Quit LeanDoc" }
+    { keys: "Cmd+W", label: "shortcut.closeWindow" },
+    { keys: "Cmd+M", label: "shortcut.minimize" },
+    { keys: "Cmd+H", label: "shortcut.hide" },
+    { keys: "Cmd+Q", label: "shortcut.quit" }
   ];
 
   function findShortcut(table, event) {
@@ -5179,19 +6865,25 @@
     return null;
   }
 
+  // The keys of a table entry: printed key names, or a key.* string for the
+  // few with words in them ("Right arrow", "Ctrl+1 to Ctrl+8").
+  function shortcutKeys(keys) {
+    return shortcut(/^key\./.test(keys) ? t(keys) : keys);
+  }
+
   // Every shortcut this window acts on, in the order the panel shows them.
   function listedShortcuts() {
     var listed = [];
     [readerShortcuts, findShortcuts, tabStripShortcuts].forEach(function (table) {
       table.forEach(function (entry) {
         if (!entry.available || entry.available()) {
-          listed.push({ group: entry.group, keys: shortcut(entry.keys), label: entry.label });
+          listed.push({ group: t(entry.group), keys: shortcutKeys(entry.keys), label: t(entry.label) });
         }
       });
     });
     if (isMac) {
       MAC_MENU_SHORTCUTS.forEach(function (entry) {
-        listed.push({ group: "Menu", keys: entry.keys, label: entry.label });
+        listed.push({ group: t("group.menu"), keys: entry.keys, label: t(entry.label) });
       });
     }
     return listed;
@@ -5236,6 +6928,9 @@
     });
     elements.settingsPanel.querySelectorAll('input[name="settings-page"]').forEach(function (input) {
       input.checked = input.value === currentPageColor;
+    });
+    elements.settingsPanel.querySelectorAll('input[name="settings-language"]').forEach(function (input) {
+      input.checked = input.value === languageSetting;
     });
   }
 
@@ -5293,6 +6988,21 @@
   elements.settingsClose.addEventListener("click", function () {
     closeSettings(true);
   });
+  // The two links at the foot of Settings go to the host, which opens them in
+  // the system browser under the same rule as a link in a document. The page
+  // itself never navigates.
+  function handleSettingsLink(event) {
+    var link = event.target && event.target.closest ? event.target.closest("a.settings-link") : null;
+    if (!link || !elements.settingsPanel.contains(link)) {
+      return;
+    }
+    event.preventDefault();
+    if (event.type === "click") {
+      post({ type: "link", href: link.getAttribute("href") });
+    }
+  }
+  elements.settingsPanel.addEventListener("click", handleSettingsLink);
+  elements.settingsPanel.addEventListener("auxclick", handleSettingsLink);
   elements.settingsPanel.addEventListener("change", function (event) {
     var input = event.target;
     if (input.name === "settings-theme") {
@@ -5303,6 +7013,8 @@
     } else if (input.name === "settings-page") {
       applyPageColor(input.value);
       post({ type: "setPageColor", pageColor: currentPageColor });
+    } else if (input.name === "settings-language") {
+      chooseLanguage(input.value);
     }
   });
   elements.settingsZoomIn.addEventListener("click", function () {
@@ -5372,6 +7084,10 @@
     }
   });
 
+  root.lang = language;
+  if (language !== "en") {
+    translateMarked();
+  }
   applyTheme("system");
   updateShortcutTitles();
   setControlsEnabled(false);
@@ -5379,7 +7095,7 @@
   openStrictPackages();
   if (!window.docx || !Fixups || !Wording) {
     root.dataset.renderState = "failed";
-    showStatus("LeanDoc could not load its document renderer.", "error");
+    showStatus(t("status.rendererMissing"), "error");
   }
   post({ type: "ready" });
 }());
