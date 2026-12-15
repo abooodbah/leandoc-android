@@ -323,7 +323,9 @@ class ReaderTest {
                     assertTrue("$id: ${intent.categories}", intent.hasCategory(Intent.CATEGORY_BROWSABLE))
                     assertEquals("the intent names no component", null, intent.component)
                     SystemClock.sleep(500)
-                    assertTrue("the page stayed: ${Reader.webView(scenario).url}", Reader.webView(scenario).url.orEmpty().startsWith("https://reader.leandoc.invalid/reader.html"))
+                    var shown: String? = null
+                    scenario.onActivity { shown = it.webViewForTest!!.url }
+                    assertTrue("the page stayed: $shown", shown.orEmpty().startsWith("https://reader.leandoc.invalid/reader.html"))
                     assertEquals("https://reader.leandoc.invalid", Reader.js(scenario, "location.origin"))
                     assertTrue(Reader.js(scenario, "document.getElementById('readerPane').hidden") == false)
                     Reader.js(scenario, "document.getElementById('settingsClose').click()")
