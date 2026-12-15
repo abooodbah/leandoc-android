@@ -667,6 +667,7 @@ class MainActivity : Activity() {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
             "application/vnd.ms-word.document.macroenabled.12",
             "application/vnd.ms-word.template.macroenabled.12",
+            "application/vnd.oasis.opendocument.text",
             "application/msword",
             "application/octet-stream",
         )
