@@ -273,7 +273,27 @@ SwiftShader, no GPU), taking turns.
   `mutations/measure-order.json` (11 entries, a new "script" suite in
   `scripts/mutations.py`) checks the test. The scrolling, the 24 MB photo
   document and the action times are still measured once per build, base
-  first.
+  first. Its own run (49621970564) compared two builds of the
+  same app: `styles.docx` drawn 2,230 against 2,279 ms (median of 18),
+  the 300-page document 4,549 against 4,505 ms, the 38 Word documents
+  -0.1%. The old script on the same two apps (run 49621860341) had the
+  branch, always timed second, +3.7%, +3.5% and +1.3%. The sum over the
+  two `.odt` files was -20.1% and -24.9% on the same app: each file
+  swings by about 1.2 s in some runs, so that sum cannot show a change
+  smaller than about 25%.
+- #43: "Source and issues" in the settings sheet opens this repository,
+  https://github.com/abooodbah/leandoc-android, where the app's issues
+  go; the desktop's page names the desktop's repository.
+  `android-host.js` sets the link's address when it sets up the settings
+  sheet, and the tap goes the same way as before. The owner kept both
+  links, "Source and issues" and "Other Lean apps":
+  `ReaderTest.theSettingsLinksGoToAnotherAppAndNeverLoadInThePage` taps
+  each and checks that one `ACTION_VIEW` intent leaves the app with its
+  address and that the WebView never asks for the page, and the build job
+  checks that the release APK requests no permissions. Budgets against
+  main eb66894 (run 49607494975): the 38 Word documents +0.6%, the
+  300-page document 3,267 against 3,490 ms (+6.8%), `styles.docx` drawn
+  1,646 against 1,564 ms; the APK grows by 184 bytes.
 
 ## Round 0.3.0 (November 2026)
 
@@ -586,7 +606,8 @@ Desktop features from 0.1.4 that the app lacks, and why:
   round 0.4.0"), the budgets job can compare two refs by hand (#38), and
   text stays on the page after a turn again (#42). The budgets job now
   flips the order of the builds every round (#44). Step 6, "Source and
-  issues" opening this repository, is next.
+  issues" opening this repository, is #43. Step 7, version 0.4.0, is
+  next.
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on
   2026-12-03 (#34).
@@ -595,7 +616,7 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## Remaining
 
-- Round 0.4.0, steps 6 to 9 of its plan.
+- Round 0.4.0, steps 7 to 9 of its plan.
 - Translations of the 12 strings that exist only on Android (listed in
   #40); they show in English in Chinese and Japanese until then.
 - Check one 0.3.0 download with `gh attestation verify`.
