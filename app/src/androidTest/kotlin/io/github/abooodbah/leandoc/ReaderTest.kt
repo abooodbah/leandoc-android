@@ -83,6 +83,25 @@ class ReaderTest {
         }
     }
 
+    // Desktop 0.4.0: pictures whose fill sits in a compatibility block, as
+    // some older Mac Word files save them, stopped the whole document.
+    @Test
+    fun picturesKeptInACompatibilityBlockShow() {
+        Reader.open("reader/alternate-picture.docx").use { scenario ->
+            Reader.waitForDocument(scenario)
+            val text = bodyText(scenario)
+            assertTrue(text, text.contains("Alternate picture body paragraph."))
+            assertTrue(text, text.contains("Alternate picture header."))
+            val pictures = Reader.js(
+                scenario,
+                "JSON.stringify(Array.prototype.map.call(document.querySelectorAll('#docBody img'), function (img) {" +
+                    " return (img.closest('header') ? 'header' : 'body') + ':' + (img.getAttribute('src') ? 'image' : 'none'); }))",
+            ) as String
+            assertTrue("the header picture has its image: $pictures", pictures.contains("header:image"))
+            assertTrue("the body picture has its image: $pictures", pictures.contains("body:image"))
+        }
+    }
+
     @Test
     fun remoteImagesAndTemplatesAreNeverRequested() {
         for (name in listOf("security/remote-image.docx", "security/remote-template.docx")) {
@@ -265,6 +284,57 @@ class ReaderTest {
                 val deadline = SystemClock.uptimeMillis() + 10_000
                 while (browser.seen == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
                 assertTrue("a web link was handed to another app", browser.seen != null)
+            }
+        } finally {
+            Reader.instrumentation.removeMonitor(browser)
+        }
+    }
+
+    // Desktop 0.5.0's settings end in two links, to the source and to the
+    // other Lean apps. As a link in a document, each is handed to another
+    // app with a VIEW intent; the page never loads it, and the app has no
+    // INTERNET permission (LaunchTest, and the release APK check in CI).
+    @Test
+    fun theSettingsLinksGoToAnotherAppAndNeverLoadInThePage() {
+        val browser = object : Instrumentation.ActivityMonitor() {
+            val seen = java.util.concurrent.CopyOnWriteArrayList<Intent>()
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_VIEW || intent.data?.scheme?.startsWith("http") != true) return null
+                seen += intent
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        Reader.instrumentation.addMonitor(browser)
+        try {
+            Reader.open("features/styles.docx").use { scenario ->
+                Reader.waitForDocument(scenario)
+                val links = listOf("settingsSourceLink" to "https://github.com/abooodbah/leandoc", "settingsOtherAppsLink" to "https://abooodbah.github.io/")
+                for ((id, href) in links) {
+                    Reader.js(scenario, "document.getElementById('settingsButton').click()")
+                    Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
+                    assertEquals(href, Reader.js(scenario, "document.getElementById('$id').getAttribute('href')"))
+                    val before = browser.seen.size
+                    Reader.js(scenario, "document.getElementById('$id').click()")
+                    val deadline = SystemClock.uptimeMillis() + 10_000
+                    while (browser.seen.size == before && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
+                    assertEquals("$id was handed to another app once", before + 1, browser.seen.size)
+                    val intent = browser.seen.last()
+                    assertEquals(href, intent.data.toString())
+                    assertTrue("$id: ${intent.categories}", intent.hasCategory(Intent.CATEGORY_BROWSABLE))
+                    assertEquals("the intent names no component", null, intent.component)
+                    SystemClock.sleep(500)
+                    var shown: String? = null
+                    scenario.onActivity { shown = it.webViewForTest!!.url }
+                    assertTrue("the page stayed: $shown", shown.orEmpty().startsWith("https://reader.leandoc.invalid/reader.html"))
+                    assertEquals("https://reader.leandoc.invalid", Reader.js(scenario, "location.origin"))
+                    assertTrue(Reader.js(scenario, "document.getElementById('readerPane').hidden") == false)
+                    Reader.js(scenario, "document.getElementById('settingsClose').click()")
+                    Reader.waitFor(scenario, "document.getElementById('settingsPanel').hidden")
+                }
+                scenario.onActivity { activity ->
+                    val asked = activity.blockedRequests.filter { url -> links.any { url.startsWith(it.second.trimEnd('/')) } }
+                    assertEquals("the WebView never asked for either page", emptyList<String>(), asked)
+                }
             }
         } finally {
             Reader.instrumentation.removeMonitor(browser)

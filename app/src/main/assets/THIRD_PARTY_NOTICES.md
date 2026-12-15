@@ -3,9 +3,9 @@
 LeanDoc for Android is MIT licensed. The app also contains the components
 below. Their licenses apply to those components only.
 
-The reader page (reader.html, reader.css, reader.js, fixups.js, fidelity.js)
-and the document core (src/core) come from the desktop LeanDoc app by the
-same author, under the same MIT license.
+The reader page (reader.html, reader.css, reader.js, fixups.js, fidelity.js,
+math.js) and the document core (src/core) come from the desktop LeanDoc app
+by the same author, under the same MIT license.
 
 | Component | Version | License | Shipped as | Source |
 | --- | --- | --- | --- | --- |

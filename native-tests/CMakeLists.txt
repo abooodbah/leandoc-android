@@ -8,7 +8,7 @@ set(FIXTURES ${CMAKE_CURRENT_SOURCE_DIR}/../app/src/androidTest/assets/fixtures)
 
 add_library(leandoc_core STATIC
     ${CPP}/core/Cfb.cpp ${CPP}/core/DocCore.cpp ${CPP}/core/Links.cpp
-    ${CPP}/core/Word.cpp ${CPP}/core/Xml.cpp ${CPP}/core/Zip.cpp
+    ${CPP}/core/Odt.cpp ${CPP}/core/Word.cpp ${CPP}/core/Xml.cpp ${CPP}/core/Zip.cpp
     ${CPP}/miniz/miniz.c ${CPP}/pugixml/pugixml.cpp)
 target_include_directories(leandoc_core PUBLIC ${CPP})
 target_include_directories(leandoc_core SYSTEM PUBLIC ${CPP}/miniz ${CPP}/pugixml)

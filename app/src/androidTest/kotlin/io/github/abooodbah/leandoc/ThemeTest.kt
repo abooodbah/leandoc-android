@@ -182,6 +182,34 @@ class ThemeTest {
         assertEquals("Settings", Reader.js(scenario, "document.getElementById('settingsButton').getAttribute('aria-label')"))
     }
 
+    // Desktop 0.5.0 names the version that is running in its settings. The
+    // phone has no update check: Google Play updates the app.
+    @Test
+    fun theSettingsSheetNamesTheVersionAndOffersNoUpdateCheck() = open { scenario ->
+        val version = Reader.context.packageManager.getPackageInfo(Reader.context.packageName, 0).versionName
+        Reader.narrow(scenario, 320)
+        Reader.js(scenario, "document.getElementById('settingsButton').click()")
+        Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
+        assertEquals("LeanDoc $version", Reader.text(scenario, "#settingsVersion"))
+        Reader.js(scenario, "document.getElementById('settingsVersion').scrollIntoView({block: 'nearest'})")
+        val shown = JSONObject(Reader.js(scenario, """JSON.stringify((function () {
+            var v = document.getElementById('settingsVersion');
+            var r = v.getBoundingClientRect();
+            var p = document.getElementById('settingsPanel').getBoundingClientRect();
+            return { hidden: v.hidden, inside: r.width > 0 && r.left >= p.left - 0.5 && r.right <= p.right + 0.5 && r.bottom <= innerHeight + 0.5,
+              whole: v.scrollWidth <= v.clientWidth + 0.5,
+              update: !document.getElementById('settingsUpdates').hidden || !document.getElementById('updateBar').hidden,
+              firstRun: !document.getElementById('firstRunPanel').hidden,
+              defaultApp: !document.getElementById('settingsDefaultApp').hidden };
+          })())""") as String)
+        assertEquals("$shown", false, shown.getBoolean("hidden"))
+        assertEquals("the version line is inside the sheet on a 320 dp screen: $shown", true, shown.getBoolean("inside"))
+        assertEquals("$shown", true, shown.getBoolean("whole"))
+        assertEquals("no update check: $shown", false, shown.getBoolean("update"))
+        assertEquals("no first-run panel: $shown", false, shown.getBoolean("firstRun"))
+        assertEquals("no default-app button: $shown", false, shown.getBoolean("defaultApp"))
+    }
+
     private fun open(name: String = "features/styles.docx", block: (ActivityScenario<MainActivity>) -> Unit) =
         Reader.open(name).use { scenario ->
             Reader.waitForDocument(scenario, timeoutMs = 120_000)

@@ -41,6 +41,33 @@ class ReaderAssetsTest {
         for (url in refused) assertNull(url, ReaderAssets.route(url))
     }
 
+    // The reader loads its equation code (desktop 0.5.0) from /math.js, only
+    // for a document with an equation.
+    @Test
+    fun servesTheEquationCode() {
+        assertEquals(
+            ReaderAssets.Route.Asset("reader/math.js", "text/javascript"),
+            ReaderAssets.route("https://reader.leandoc.invalid/math.js"),
+        )
+        assertTrue("math.js is packaged", File(assetDir, "math.js").isFile)
+    }
+
+    // Desktop 0.3.3 took the app's fix for text cut off at the bottom of a
+    // page when zooming, and the reader now grows a section itself
+    // (keepTextOnPage). One copy sets a section's height: with two, each
+    // saved the height it found, which could be the other's grown height,
+    // and a section kept it at 100%.
+    @Test
+    fun onlyTheReaderSetsASectionsHeight() {
+        val reader = File(assetDir, "reader.js").readText()
+        assertTrue("the reader keeps text on its pages", reader.contains("function keepTextOnPage(page)"))
+        val host = File(assetDir, "android-host.js").readText()
+        assertNull(
+            "android-host.js sets a height",
+            Regex("""\.style\.height\s*=(?!=)""").find(host)?.value,
+        )
+    }
+
     @Test
     fun everyServedFileIsPackagedAndEveryPackagedFileIsServed() {
         val packaged = assetDir.walkTopDown().filter { it.isFile }

@@ -72,7 +72,8 @@ features.
 | `features/theme.docx` | docx | ok | none | Runs in the major and minor theme fonts, theme colours with shade, and theme paragraph shading. |
 | `features/tracked-changes.docx` | docx | ok | tracked-changes 8 | Insertions, deletions, a move, run and paragraph property changes, and a deleted table row; the final text is known. |
 | `kinds/empty.zip` | not-a-document | missing-main-part | none | An empty ZIP archive. |
-| `kinds/minimal.odt` | odt | ok | none | A ZIP whose mimetype entry names ODF text. |
+| `kinds/minimal.odt` | odt | ok | none | A ZIP whose mimetype entry names ODF text and nothing else; it opens as an empty document. |
+| `kinds/opendocument.odt` | odt | ok | none | ODF text written by the generator: headings, bold, italic, and underlined runs, a centered line, bullet and numbered lists with a nested level, a table with a header row and a spanned cell, an embedded PNG, a web link, and a footnote. |
 | `kinds/plain.rtf` | rtf | ok | none | A short RTF file. |
 | `kinds/spreadsheet.xlsx` | not-a-document | missing-main-part | none | OOXML, but a spreadsheet: no Word main part. |
 | `kinds/strict.docx` | docx | ok | none | Strict OOXML namespaces, matched by URI. |
@@ -93,6 +94,7 @@ features.
 | `security/legacy.doc` | legacy-doc | ok | none | An OLE compound file with WordDocument and 1Table streams. |
 | `security/macro.docm` | docm | ok | macros 1 | Macro-enabled content type with word/vbaProject.bin. |
 | `security/many-entries.docx` | not-a-document | too-many-entries | none | 5,000 extra empty entries, past the 4,096 entry limit. |
+| `security/odt-unsafe.odt` | odt | ok | comments 1, external-content 1, macros 1, ole-object 1, remote-image 1, shape 1, tracked-changes 2 | ODF text with a Basic macro module, a script event listener, file and javascript links, an embedded object, a remote picture, a shape, a comment, tracked changes, and a section linked to another file; none of them reaches the package. |
 | `security/ole.docx` | docx | ok | ole-object 1 | A w:object with o:OLEObject and an embedded payload part. |
 | `security/remote-image.docx` | docx | ok | remote-image 1 | A picture whose a:blip r:link points at https://example.invalid/a.png. |
 | `security/remote-template.docx` | docx | ok | remote-template 1 | settings.xml attachedTemplate points at https://example.invalid/t.dotm. |

@@ -288,6 +288,25 @@
   display: none !important;
 }
 
+/* The chrome in Chinese or Japanese (reader.js sets <html lang>). IBM Plex
+   has no CJK glyphs, so each language names its system fonts after it, with
+   the Japanese or Chinese forms of shared characters. #docBody keeps
+   lang="en" and the document's own fonts, as before. */
+:root:lang(ja) {
+  --font-cjk: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic",
+    Meiryo, "Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP";
+}
+
+:root:lang(zh-CN) {
+  --font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei";
+}
+
+:root:is(:lang(ja), :lang(zh-CN)) :is(.chrome, .outline, .state-pane, .settings-panel, .status-toast) {
+  font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", var(--font-cjk), -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
 html,
 body {
   height: 100%;
@@ -584,6 +603,17 @@ body {
   opacity: 0.45;
 }
 
+/* The page view for an OpenDocument file: still focusable and clickable, so
+   a click can say why it does nothing. */
+.segment[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.segment[aria-disabled="true"]:hover {
+  color: var(--text-secondary);
+}
+
 .zoom-step {
   display: grid;
   width: 30px;
@@ -817,6 +847,36 @@ body {
   opacity: 0.45;
 }
 
+.settings-note {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settings-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: var(--space-5) 0 0;
+  font-size: 12px;
+}
+
+.settings-link {
+  color: var(--link);
+}
+
+.settings-links + .settings-version {
+  margin-top: var(--space-3);
+}
+
+.settings-version {
+  margin: var(--space-5) 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .settings-zoom {
   display: flex;
   flex-wrap: wrap;
@@ -966,6 +1026,102 @@ body {
 }
 
 /* Fidelity bar */
+
+/* A newer release, when the update check is on (docs/update-check.md):
+   one quiet line under the toolbar, which the reader can dismiss. */
+.update-bar {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.update-row {
+  display: flex;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-5);
+}
+
+.update-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.update-text,
+.update-command {
+  margin: 0;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.update-command code {
+  font-family: var(--font-mono);
+  user-select: all;
+}
+
+.update-command-note {
+  color: var(--text-secondary);
+}
+
+.update-actions {
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The first-run panel: one small panel under the toolbar, in the page's
+   flow, so it never covers the document; it appears once. */
+.first-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.first-run-title {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.first-run-choices {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 32rem;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.first-run-choice {
+  min-width: 14rem;
+  flex: 1 1 14rem;
+}
+
+.first-run-choice .settings-choice {
+  color: var(--text-primary);
+}
+
+.first-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-end;
+  gap: var(--space-2);
+}
 
 .fidelity {
   border-top: 1px solid var(--notice-border);
@@ -1296,10 +1452,21 @@ body {
   break-inside: avoid;
 }
 
+/* A picture alone on its line ends at the line's bottom, with no descent
+   below it (reader.js fitPictureLines). */
+#docBody .ld-picture-line {
+  vertical-align: bottom;
+}
+
 /* A tab is as wide as the distance to its stop (reader.js setTabStops). */
 #docBody span.ld-tab {
   display: inline-block;
   text-indent: 0;
+  /* The tab takes its run's font: the document's default span rule would
+     give it 11 pt and raise a line of 8 pt code by a third. */
+  font-family: inherit;
+  font-size: inherit;
+  min-height: 0;
 }
 
 /* A token of an equation is set on one line. docx-preview's runs may wrap
@@ -1311,6 +1478,12 @@ body {
   overflow-wrap: normal;
 }
 
+/* Equations drawn by math.js: in Word's maths font where it is installed
+   (Windows), else the system's maths font. */
+#docBody .docx math {
+  font-family: "Cambria Math", math;
+}
+
 /* An equation wider than its column, set on several lines (reader.js
    wrapWideMaths): the lines are left-aligned as one block, which the
    paragraph places. */
@@ -1319,10 +1492,16 @@ body {
   text-align: left;
 }
 
+/* A tab with a leader is a box that clips its dots, and such a box sits on
+   the line by its bottom edge. Set on the text's bottom, it reached above
+   the line by the line's leading, and a line with a leader was taller than
+   the same line without one. At the
+   top of the line it takes no more height than its own line, and on a line
+   of its own size its dots sit on the text's baseline. */
 #docBody span.ld-tab-leader {
   overflow: hidden;
   white-space: nowrap;
-  vertical-align: text-bottom;
+  vertical-align: top;
 }
 
 /* A footnote with the author's own mark (w:customMarkFollows) shows that
@@ -1789,4 +1968,19 @@ body {
 #docBody p.ld-lj-right::before {
   display: inline-block;
   margin-left: var(--ld-lj, 0px);
+}
+
+/* The content of a cell in a row of exact height, cut off at the row's
+   height (reader.js clipExactRows). */
+#docBody .ld-exact-cell {
+  overflow: hidden;
+}
+
+/* Word drops the 14 pt of HTML auto spacing above the first paragraph of a
+   page after the first (fixups.js applyAutoSpacing). A paragraph with an
+   outline level (a heading) keeps it (fixups.js leaves it unmarked). That
+   exception rests on comparing the reader's pages with Word's, not on a
+   measurement in Word. */
+#docBody .docx-wrapper > section.docx:not(:first-of-type) > article:first-of-type > p.ld-auto-top:first-child {
+  margin-top: 0 !important;
 }

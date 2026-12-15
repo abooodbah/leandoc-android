@@ -22,6 +22,7 @@ object ReaderAssets {
         "/reader.js" to "text/javascript",
         "/fixups.js" to "text/javascript",
         "/fidelity.js" to "text/javascript",
+        "/math.js" to "text/javascript",
         "/android-host.js" to "text/javascript",
         "/vendor/jszip.min.js" to "text/javascript",
         "/vendor/docx-preview.min.js" to "text/javascript",

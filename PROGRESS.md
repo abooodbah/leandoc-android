@@ -29,7 +29,7 @@ do not include them.
 
 | Desktop change | Release | On a phone | Plan |
 | --- | --- | --- | --- |
-| Nothing cut off the bottom of a page at zooms other than 100% (Android's `android-host.js` fix, taken into the desktop reader) | 0.3.3 | Yes, already | Confirm only: `TextOnThePageTest` passes with the new reader. The desktop reader now grows such pages itself; Android's copy stays |
+| Nothing cut off the bottom of a page at zooms other than 100% (Android's `android-host.js` fix, taken into the desktop reader) | 0.3.3 | Yes, already | Confirm only: `TextOnThePageTest` passes with the new reader. The desktop reader now grows such pages itself. Android's copy was planned to stay; #37 removed it, because the two copies together left a section at a grown height at 100% |
 | Simplified Chinese and Japanese interface, following the system language (Traditional Chinese keeps English), and a Language choice in Settings (System, English, 简体中文, 日本語) saved with the settings | 0.4.0 | Yes | Own pull request; see the plan |
 | File dialogs, Windows error messages and macOS menus in the interface language | 0.4.0 | No | Skipped: desktop hosts only. Android has no such dialogs; the app's own text goes in Android resources |
 | A document whose pictures sit in a compatibility block opens with its pictures | 0.4.0 | Yes | Port; emulator test |
@@ -149,6 +149,36 @@ SwiftShader, no GPU), taking turns.
   the release bundle, and the summary gives the two bundle sizes and the
   two commits. The base reaches the shell through the environment, not
   pasted into the script.
+- #37: the reader and core from desktop v0.6.1 (desktop 0.4.0 to 0.6.1):
+  pictures in a compatibility block, kept paragraphs taller than a page,
+  page breaks closer to Word in long documents, chart frames, equations
+  drawn as MathML (`math.js`, loaded only for a document with equations),
+  the version in the settings sheet with no update check, and `.odt`
+  files in the reading view. The desktop's test files and core tests
+  came with it. Desktop 0.3.3, Android's own fix for text cut off at the
+  bottom of a page when zooming, is in the new reader itself
+  (`keepTextOnPage`). With Android's copy in `android-host.js` also in
+  place, three of its six mutations no longer failed a test (run
+  49540750740), and in one CI run of four a section kept a grown height
+  at 100% (1,082 against 866 px, run 49545315058): each copy saved the
+  height it found, which could be the other's grown height. Android's copy
+  is removed; `TextOnThePageTest` checks the reader's copy, and
+  `mutations/text-on-page.json` breaks the reader's lines.
+  The settings sheet's "Source
+  and issues" and "Other Lean apps" links go to another app through a
+  VIEW intent and never load in the WebView (`ReaderTest`); the app still
+  requests no permissions. 25 emulator tests failed before the port (run
+  49532191608) and pass after it.
+  Budgets, run 49539339773 (API 34 emulator, main against the branch):
+  release APK 1,568,933 against 1,876,192 bytes (+307,259, +19.6%; about
+  100 KB more native code per ABI for the `.odt` reader and equations, and
+  48 KB more compressed reader files); styles.docx drawn, median of 9,
+  1,585 against 1,622 ms (+2.3%); the 300-page document, median of 5,
+  3,434 against 3,561 ms (+3.7%), total PSS after it 155,845 against
+  160,140 KB (+2.8%); the sum over the 38 Word documents 66,963 against
+  69,155 ms (+3.3%). An earlier run with the old script (49532737489) had
+  styles.docx drawn 10.7% slower (1,650 against 1,826 ms); this run did
+  not repeat it, and the noise of one document is up to 40% (#36).
 
 ## Round 0.3.0 (November 2026)
 
@@ -457,9 +487,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## In progress
 
-- Round 0.4.0: steps 1 and 2 of the plan above are merged (see "Done in
-  round 0.4.0"). Step 3, the reader and core from desktop v0.6.1, is in
-  review (#37).
+- Round 0.4.0: steps 1 to 3 of the plan above are merged (see "Done in
+  round 0.4.0"), and the budgets job can compare two refs by hand (#38).
+  Step 4, `.odt` files in "Open with", is next.
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on
   2026-12-03 (#34).
@@ -468,7 +498,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## Remaining
 
-- Round 0.4.0, steps 3 to 9 of its plan.
+- Round 0.4.0, steps 4 to 9 of its plan.
+- The mutation lists: bring two stale entries of `phone.json` and
+  `reader.json` up to date.
 - Check one 0.3.0 download with `gh attestation verify`.
 - The phone test below, on real hardware, now with the two-column paper:
   check that its floating table and figure, its columns and its last lines
@@ -509,6 +541,10 @@ the last port's budgets were main before and after that port, not 0.1.2.
   WebView lay text out a little differently; headless Chromium 141 with
   the same serif font is the closer check, and was used for it.
 
+- Equations are drawn as MathML, which Chromium lays out from version
+  109. The equation tests run on the API 34 emulator (WebView 113) and are
+  skipped on older WebView; how equations look on WebView 80 to 108 was
+  not checked.
 - Images and documents linked from outside the file are not shown, by
   design: they would need the network.
 - The desktop's 0.1.4 reader is not faster than 0.1.3 on the emulator for

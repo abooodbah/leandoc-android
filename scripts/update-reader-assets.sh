@@ -17,7 +17,7 @@ cpp="$here/app/src/main/cpp"
 modules="$desktop/node_modules"
 
 mkdir -p "$assets/vendor" "$assets/fonts" "$cpp/core" "$cpp/miniz" "$cpp/pugixml"
-for file in reader.css reader.js fixups.js fidelity.js; do
+for file in reader.css reader.js fixups.js fidelity.js math.js; do
   cp "$desktop/assets/$file" "$assets/"
 done
 # The only change to the desktop script: fit width and automatic zoom may go
@@ -46,7 +46,7 @@ for font in \
   ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal; do
   cp "$modules/@fontsource/$font.woff2" "$assets/fonts/"
 done
-for file in Cfb DocCore Links Word Xml Zip; do
+for file in Cfb DocCore Links Odt Word Xml Zip; do
   cp "$desktop/src/core/$file.cpp" "$desktop/src/core/$file.h" "$cpp/core/"
 done
 cp "$desktop/src/core/Failure.h" "$cpp/core/"

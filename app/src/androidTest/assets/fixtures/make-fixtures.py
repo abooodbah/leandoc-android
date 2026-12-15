@@ -734,6 +734,229 @@ def compound_file(streams):
 
 
 # ---------------------------------------------------------------------------
+# OpenDocument text fixtures
+#
+# Written by hand from the OpenDocument 1.3 schema, the way LibreOffice
+# saves them: a stored mimetype entry first, then content.xml, styles.xml,
+# meta.xml, and the manifest.
+
+ODF_NS = {
+    "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+    "style": "urn:oasis:names:tc:opendocument:xmlns:style:1.0",
+    "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
+    "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+    "draw": "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0",
+    "fo": "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0",
+    "xlink": "http://www.w3.org/1999/xlink",
+    "dc": "http://purl.org/dc/elements/1.1/",
+    "meta": "urn:oasis:names:tc:opendocument:xmlns:meta:1.0",
+    "svg": "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0",
+    "script": "urn:oasis:names:tc:opendocument:xmlns:script:1.0",
+    "loext": "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0",
+}
+ODF_DECLS = " ".join(f'xmlns:{k}="{v}"' for k, v in ODF_NS.items())
+ODT_MIME = "application/vnd.oasis.opendocument.text"
+
+
+def odt_package(body, automatic_styles="", scripts="", styles="", title="", extra=()):
+    """An .odt: body is the content of office:text; extra is (name, bytes,
+    media type) entries."""
+    content = (XML_DECL + f'<office:document-content {ODF_DECLS} office:version="1.3">'
+               f'{scripts}<office:automatic-styles>{automatic_styles}</office:automatic-styles>'
+               f'<office:body><office:text>{body}</office:text></office:body>'
+               '</office:document-content>')
+    styles_xml = (XML_DECL + f'<office:document-styles {ODF_DECLS} office:version="1.3">'
+                  f'<office:styles>{styles}</office:styles></office:document-styles>')
+    meta = (XML_DECL + f'<office:document-meta {ODF_DECLS} office:version="1.3"><office:meta>'
+            f'<dc:title>{xml_escape(title)}</dc:title><dc:creator>LeanDoc tests</dc:creator>'
+            '</office:meta></office:document-meta>')
+    files = [("content.xml", "text/xml"), ("styles.xml", "text/xml"), ("meta.xml", "text/xml")]
+    files += [(name, media) for name, _, media in extra]
+    manifest = (XML_DECL + '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:'
+                'xmlns:manifest:1.0" manifest:version="1.3">'
+                f'<manifest:file-entry manifest:full-path="/" manifest:media-type="{ODT_MIME}"/>' +
+                "".join(f'<manifest:file-entry manifest:full-path="{xml_escape(name)}" '
+                        f'manifest:media-type="{xml_escape(media)}"/>' for name, media in files) +
+                '</manifest:manifest>')
+    entries = [("mimetype", ODT_MIME, {"method": zipfile.ZIP_STORED}),
+               ("content.xml", content), ("styles.xml", styles_xml), ("meta.xml", meta)]
+    entries += [(name, data) for name, data, _ in extra]
+    entries.append(("META-INF/manifest.xml", manifest))
+    return zip_bytes(entries)
+
+
+def odt_p(inner, style="Standard"):
+    return f'<text:p text:style-name="{style}">{inner}</text:p>'
+
+
+def odt_text_fixture():
+    automatic = (
+        '<style:style style:name="T1" style:family="text">'
+        '<style:text-properties fo:font-weight="bold"/></style:style>'
+        '<style:style style:name="T2" style:family="text">'
+        '<style:text-properties fo:font-style="italic"/></style:style>'
+        '<style:style style:name="T3" style:family="text">'
+        '<style:text-properties style:text-underline-style="solid" '
+        'style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style>'
+        '<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Standard">'
+        '<style:paragraph-properties fo:text-align="center"/></style:style>'
+        '<text:list-style style:name="L1">'
+        '<text:list-level-style-bullet text:level="1" text:bullet-char="\u2022"/>'
+        '<text:list-level-style-bullet text:level="2" text:bullet-char="\u25e6"/>'
+        '</text:list-style>'
+        '<text:list-style style:name="L2">'
+        '<text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"/>'
+        '</text:list-style>'
+        '<style:style style:name="fr1" style:family="graphic"/>')
+    styles = (
+        '<style:style style:name="Standard" style:family="paragraph" style:class="text"/>'
+        '<style:style style:name="Strong_20_Emphasis" style:display-name="Strong Emphasis" '
+        'style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>')
+    body = (
+        '<text:sequence-decls><text:sequence-decl text:display-outline-level="0" '
+        'text:name="Illustration"/></text:sequence-decls>'
+        '<text:h text:style-name="Heading_20_1" text:outline-level="1">Quarterly notes</text:h>' +
+        odt_p('Plain words, <text:span text:style-name="T1">bold words</text:span>, '
+              '<text:span text:style-name="T2">italic words</text:span>, and '
+              '<text:span text:style-name="T3">underlined words</text:span>.') +
+        odt_p('A named style: <text:span text:style-name="Strong_20_Emphasis">strong text'
+              '</text:span>.') +
+        odt_p('Centered line.', "P1") +
+        '<text:h text:style-name="Heading_20_2" text:outline-level="2">Lists</text:h>'
+        '<text:list text:style-name="L1">'
+        f'<text:list-item>{odt_p("First bullet")}</text:list-item>'
+        f'<text:list-item>{odt_p("Second bullet")}'
+        f'<text:list><text:list-item>{odt_p("Nested bullet")}</text:list-item></text:list>'
+        '</text:list-item></text:list>'
+        '<text:list text:style-name="L2">'
+        f'<text:list-item>{odt_p("Step one")}</text:list-item>'
+        f'<text:list-item>{odt_p("Step two")}</text:list-item></text:list>'
+        '<text:h text:style-name="Heading_20_2" text:outline-level="2">Table</text:h>'
+        '<table:table table:name="Table1"><table:table-column table:number-columns-repeated="2"/>'
+        '<table:table-header-rows><table:table-row>'
+        f'<table:table-cell office:value-type="string">{odt_p("Name")}</table:table-cell>'
+        f'<table:table-cell office:value-type="string">{odt_p("Value")}</table:table-cell>'
+        '</table:table-row></table:table-header-rows>'
+        '<table:table-row>'
+        f'<table:table-cell office:value-type="string">{odt_p("Alpha")}</table:table-cell>'
+        f'<table:table-cell office:value-type="string">{odt_p("1")}</table:table-cell>'
+        '</table:table-row><table:table-row>'
+        '<table:table-cell table:number-columns-spanned="2" office:value-type="string">'
+        f'{odt_p("Spans two columns")}</table:table-cell><table:covered-table-cell/>'
+        '</table:table-row></table:table>' +
+        odt_p('A picture: <draw:frame draw:style-name="fr1" draw:name="Image1" '
+              'text:anchor-type="as-char" svg:width="2cm" svg:height="1cm" draw:z-index="0">'
+              '<draw:image xlink:href="Pictures/blue.png" xlink:type="simple" '
+              'xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="image/png"/>'
+              '</draw:frame>') +
+        odt_p('A link: <text:a xlink:type="simple" xlink:href="https://example.com/">'
+              'Example site</text:a>.') +
+        odt_p('A sentence with a footnote.<text:note text:id="ftn1" text:note-class="footnote">'
+              '<text:note-citation>1</text:note-citation><text:note-body>' +
+              odt_p("The footnote text.", "Footnote") +
+              '</text:note-body></text:note>') +
+        odt_p('Three<text:s text:c="2"/>spaces, a<text:tab/>tab, and a<text:line-break/>break.'))
+    picture = png(16, 8, (0x1F, 0x4E, 0x99))
+    write("kinds/opendocument.odt", odt_package(
+        body, automatic, styles=styles, title="OpenDocument sample",
+        extra=[("Pictures/blue.png", picture, "image/png")]))
+    expect("kinds/opendocument.odt", "odt",
+           outline=[(1, "Quarterly notes", 0), (2, "Lists", 4), (2, "Table", 10)],
+           text=["Quarterly notes",
+                 "Plain words, bold words, italic words, and underlined words.",
+                 "A named style: strong text.",
+                 "Centered line.",
+                 "Lists",
+                 "First bullet", "Second bullet", "Nested bullet",
+                 "Step one", "Step two",
+                 "Table",
+                 "Name", "Value", "Alpha", "1", "Spans two columns",
+                 "A picture:",
+                 "A link: Example site.",
+                 "A sentence with a footnote.",
+                 "Three spaces, a tab, and a break."],
+           purpose="OpenDocument text: headings, run styles, a centered paragraph, bullet and "
+                   "numbered lists, a table with a spanned cell, a picture, a link, a footnote.")
+
+
+def odt_security_fixture():
+    scripts = (
+        '<office:scripts><office:script script:language="ooo:Basic"/>'
+        '<office:event-listeners><script:event-listener script:language="ooo:script" '
+        'script:event-name="dom:load" xlink:type="simple" '
+        'xlink:href="vnd.sun.star.script:Standard.Module1.Main?language=Basic&amp;location=document"/>'
+        '</office:event-listeners></office:scripts>')
+    automatic = '<style:style style:name="gr1" style:family="graphic"/>'
+    body = (
+        '<text:tracked-changes text:track-changes="true">'
+        '<text:changed-region xml:id="ct1" text:id="ct1"><text:deletion>'
+        '<office:change-info><dc:creator>Reviewer</dc:creator>'
+        '<dc:date>2026-01-01T00:00:00</dc:date></office:change-info>' +
+        odt_p("Deleted words never appear.") +
+        '</text:deletion></text:changed-region>'
+        '<text:changed-region xml:id="ct2" text:id="ct2"><text:insertion>'
+        '<office:change-info><dc:creator>Reviewer</dc:creator>'
+        '<dc:date>2026-01-01T00:00:00</dc:date></office:change-info>'
+        '</text:insertion></text:changed-region></text:tracked-changes>' +
+        odt_p("An OpenDocument file with content LeanDoc never runs or fetches.") +
+        odt_p('Kept text<text:change text:change-id="ct1"/> and '
+              '<text:change-start text:change-id="ct2"/>inserted words'
+              '<text:change-end text:change-id="ct2"/>.') +
+        odt_p('Remote picture: <draw:frame draw:name="Remote" text:anchor-type="as-char" '
+              'svg:width="1cm" svg:height="1cm"><draw:image xlink:type="simple" '
+              'xlink:href="https://example.com/tracker.png" xlink:show="embed" '
+              'xlink:actuate="onLoad"/></draw:frame>') +
+        odt_p('Links: <text:a xlink:type="simple" xlink:href="file:///etc/passwd">File link</text:a>, '
+              '<text:a xlink:type="simple" xlink:href="javascript:alert(1)">Script link</text:a>, '
+              '<text:a xlink:type="simple" xlink:href="https://example.com/safe">Web link</text:a>.') +
+        odt_p('<office:annotation><dc:creator>Reviewer</dc:creator>' +
+              odt_p("A comment that is not shown.") +
+              '</office:annotation>Commented text.') +
+        odt_p('An object: <draw:frame draw:name="Object1" text:anchor-type="as-char" '
+              'svg:width="4cm" svg:height="3cm"><draw:object xlink:href="./Object 1" '
+              'xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>'
+              '<draw:image xlink:href="./ObjectReplacements/Object 1" xlink:type="simple" '
+              'xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>') +
+        odt_p('A shape: <draw:custom-shape draw:style-name="gr1" text:anchor-type="as-char" '
+              'svg:width="2cm" svg:height="1cm"><draw:enhanced-geometry '
+              'draw:type="rectangle"/></draw:custom-shape>') +
+        '<text:section text:name="Linked"><text:section-source xlink:type="simple" '
+        'xlink:href="file:///C:/private/other.odt" text:filter-name="writer8"/>' +
+        odt_p("Cached section text.") + '</text:section>')
+    module = (XML_DECL + '<script:module xmlns:script="http://openoffice.org/2000/script" '
+              'script:name="Module1" script:language="StarBasic">Sub Main\nShell("calc")\nEnd Sub'
+              '</script:module>')
+    obj = (XML_DECL + f'<office:document-content {ODF_DECLS} office:version="1.3">'
+           '<office:body><office:chart/></office:body></office:document-content>')
+    write("security/odt-unsafe.odt", odt_package(
+        body, automatic, scripts=scripts, title="Unsafe OpenDocument",
+        extra=[("Basic/Standard/Module1.xml", module, "text/xml"),
+               ("Object 1/content.xml", obj, "text/xml"),
+               ("ObjectReplacements/Object 1", b"VCLMTF" + b"\x00" * 26,
+                "application/x-openoffice-gdimetafile;windows_formatname=\"GDIMetaFile\"")]))
+    expect("security/odt-unsafe.odt", "odt",
+           features={"comments": 1, "external-content": 1, "macros": 1, "ole-object": 1,
+                     "remote-image": 1, "shape": 1, "tracked-changes": 2},
+           outline=[],
+           text=["An OpenDocument file with content LeanDoc never runs or fetches.",
+                 "Kept text and inserted words.",
+                 "Remote picture:",
+                 "Links: File link, Script link, Web link.",
+                 "Commented text.",
+                 "An object:",
+                 "A shape:",
+                 "Cached section text."],
+           purpose="OpenDocument with a Basic macro and an event script, a deleted and an "
+                   "inserted tracked change, a remote picture, file and script links, a comment, "
+                   "an embedded chart object, a shape, and a section linked to another file.")
+
+
+def odt_fixtures():
+    odt_text_fixture()
+    odt_security_fixture()
+
+
+# ---------------------------------------------------------------------------
 # Classification fixtures
 
 
@@ -747,7 +970,8 @@ def kind_fixtures():
         ("content.xml", XML_DECL + '<office:document-content xmlns:office="urn:oasis:names:tc:'
                                    'opendocument:xmlns:office:1.0" office:version="1.3"/>'),
     ]))
-    expect("kinds/minimal.odt", "odt", purpose="A ZIP whose mimetype entry names ODF text.")
+    expect("kinds/minimal.odt", "odt", outline=[], text=[],
+           purpose="A ZIP whose mimetype entry names ODF text, with no body: an empty document.")
 
     write("kinds/spreadsheet.xlsx", zip_bytes([
         ("[Content_Types].xml", XML_DECL +
@@ -816,6 +1040,7 @@ def feature_fixtures():
     not_displayed_fixture()
     malformed_equation_fixture()
     drawn_content_fixture()
+    equations_fixture()
     tracked_changes_fixture()
     comments_fixture()
     long_fixture()
@@ -1245,10 +1470,11 @@ def not_displayed_fixture():
                 f'<wp:cNvGraphicFramePr/><a:graphic>{graphic}</a:graphic></wp:inline>'
                 '</w:drawing></w:r>')
 
-    # docx-preview 0.4.1 draws VML text boxes and most equations, so this
-    # fixture uses the forms it does not draw: a DrawingML text box with no
-    # VML fallback, an equation with m:sSubSup, and a shape whose fallback is
-    # a v:roundrect. drawn-content.docx holds the forms it does draw.
+    # docx-preview 0.4.1 draws VML text boxes, and the reader draws equations
+    # itself, so this fixture uses the forms neither draws: a DrawingML text
+    # box with no VML fallback, an equation that holds a field (an equation
+    # number), and a shape whose fallback is a v:roundrect. drawn-content.docx
+    # holds the forms that are drawn.
     text_box = '<w:r>' + wps_text_box(1, "Text inside a text box.") + '</w:r>'
 
     shape = (
@@ -1257,9 +1483,10 @@ def not_displayed_fixture():
         'style="width:72pt;height:36pt" fillcolor="#4472c4"/></w:pict></mc:Fallback>'
         '</mc:AlternateContent></w:r>')
 
-    equation = ('<m:oMathPara><m:oMath><m:sSubSup><m:e><m:r><m:t>x</m:t></m:r></m:e>'
-                '<m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:sup><m:r><m:t>2</m:t></m:r></m:sup>'
-                '</m:sSubSup></m:oMath></m:oMathPara>')
+    equation = ('<m:oMathPara><m:oMath><m:r><m:t>y=x</m:t></m:r><w:r><w:fldChar w:fldCharType="begin"/>'
+                '</w:r><w:r><w:instrText xml:space="preserve"> SEQ Equation </w:instrText></w:r><w:r>'
+                '<w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r>'
+                '<w:fldChar w:fldCharType="end"/></w:r></m:oMath></m:oMathPara>')
 
     chart_frame = anchor_frame(3, "Chart 3", '<a:graphicData uri="http://schemas.openxmlformats.org/'
                                f'drawingml/2006/chart"><c:chart r:id="{chart}"/></a:graphicData>')
@@ -1282,8 +1509,9 @@ def not_displayed_fixture():
            outline=[(1, "Content LeanDoc does not display", 0)],
            text=["Content LeanDoc does not display", "A text box:", "[Equation]", "A chart:",
                  "A SmartArt graphic:", "A shape:", "The end."],
-           purpose="One of each not-displayed feature in a form docx-preview 0.4.1 does not "
-                   "draw: text box, equation, chart, SmartArt, and shape, for the fidelity bar.")
+           purpose="One of each not-displayed feature in a form LeanDoc does not draw: text "
+                   "box, equation (one holding a field), chart, SmartArt, and shape, for the "
+                   "fidelity bar.")
 
 
 def wps_text_box(docpr_id, text):
@@ -1323,32 +1551,48 @@ def wps_rectangle(docpr_id):
 
 
 def malformed_equation_fixture():
-    # docx-preview 0.4.1 throws on a delimiter without m:dPr, which would blank
-    # the whole document. The core replaces such an equation with a marker.
+    # docx-preview 0.4.1 threw on a delimiter without m:dPr, and on other
+    # equations missing a property or argument element, which blanked the
+    # whole document. The core keeps docx-preview away from every equation,
+    # and the reader draws these with Word's defaults. The last equation
+    # holds an element outside Office Math: it keeps the "[Equation]" marker.
     package = new_docx("Malformed equation", "")
-    equation = ('<m:oMath><m:d><m:e><m:r><m:t>a+b</m:t></m:r></m:e></m:d></m:oMath>')
+    x = '<m:r><m:t>x</m:t></m:r>'
+    drawn = [
+        '<m:oMath><m:d><m:e><m:r><m:t>a+b</m:t></m:r></m:e></m:d></m:oMath>',
+        '<m:oMath><m:nary><m:sub>' + x + '</m:sub><m:e>' + x + '</m:e></m:nary></m:oMath>',
+        '<m:oMath><m:rad><m:e>' + x + '</m:e></m:rad></m:oMath>',
+        '<m:oMath><m:sPre><m:e>' + x + '</m:e></m:sPre></m:oMath>',
+        '<m:oMath><m:f><m:num>' + x + '</m:num></m:f></m:oMath>',
+        '<m:oMath><m:e>' + x + '</m:e></m:oMath>',
+    ]
+    unknown = '<m:oMath><m:unknownObject><m:e>' + x + '</m:e></m:unknownObject></m:oMath>'
     body = (para("Malformed equation", "Heading1") +
             para("Text before the equation.") +
-            para(equation) +
+            "".join(para(equation) for equation in drawn) +
+            para(unknown) +
             para("Text after the equation."))
     package.parts["word/document.xml"] = document_xml(body)
     write("features/malformed-equation.docx", package.build())
     expect("features/malformed-equation.docx", "docx", rtl=False,
            features={"equation": 1},
            outline=[(1, "Malformed equation", 0)],
-           text=["Malformed equation", "Text before the equation.", "[Equation]",
-                 "Text after the equation."],
-           purpose="An equation docx-preview 0.4.1 throws on (m:d without m:dPr). The "
-                   "document must still render, with a marker where the equation was.")
+           text=["Malformed equation", "Text before the equation.", "", "", "", "", "", "",
+                 "[Equation]", "Text after the equation."],
+           purpose="Equations missing a property or argument element, which made docx-preview "
+                   "0.4.1 stop the whole document; the reader draws them. One equation with "
+                   "an element outside Office Math keeps its marker, and the document renders.")
 
 
 def drawn_content_fixture():
-    """Text boxes, a shape, and equations in the forms docx-preview 0.4.1 draws.
+    """Text boxes, a shape, and equations in the forms LeanDoc draws.
 
     The core reports none of them as not displayed. Word writes a DrawingML
     text box with a VML fallback; docx-preview supports no mc:Choice and
-    draws the fallback. It renders OMML fractions, scripts, radicals, n-ary
-    operators, and delimiters as MathML.
+    draws the fallback. The reader draws every Office Math object as MathML
+    (assets/math.js), here also the accent, sub- and superscript, upper
+    limit, border box, and phantom that docx-preview 0.4.1 dropped, and an
+    equation inside a hyperlink, which it did not read.
     """
     def m_run(text):
         return f"<m:r><m:t>{xml_escape(text)}</m:t></m:r>"
@@ -1372,21 +1616,103 @@ def drawn_content_fixture():
               '</m:den></m:f>' + m_run("+") + '<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr>'
               '<m:deg/><m:e>' + m_run("z") + '</m:e></m:rad>' + m_run("+") +
               '<m:d><m:dPr><m:ctrlPr/></m:dPr><m:e>' + m_run("p+q") + '</m:e></m:d></m:oMath>')
+    more = ('<m:oMath><m:acc><m:accPr><m:chr m:val="\u0303"/></m:accPr><m:e>' + m_run("v") +
+            '</m:e></m:acc>' + m_run("+") + '<m:sSubSup><m:e>' + m_run("x") + '</m:e><m:sub>' +
+            m_run("i") + '</m:sub><m:sup>' + m_run("2") + '</m:sup></m:sSubSup>' + m_run("+") +
+            '<m:limUpp><m:e>' + m_run("y") + '</m:e><m:lim>' + m_run("n") + '</m:lim></m:limUpp>' +
+            m_run("+") + '<m:borderBox><m:e>' + m_run("w") + '</m:e></m:borderBox>' + m_run("+") +
+            '<m:phant><m:e>' + m_run("q") + '</m:e></m:phant></m:oMath>')
+    linked = ('<w:hyperlink w:anchor="_Equations">' + run("Linked ") + '<m:oMath>' + m_run("k=1") +
+              '</m:oMath></w:hyperlink>')
     body = (para("Drawn text boxes and equations", "Heading1") +
             para(run("A text box with a fallback: ") + with_fallback) +
             para(run("A VML text box: ") + plain_vml) +
             para(run("A rectangle: ") + rectangle) +
             para(energy) +
             para(run("Inline: ") + inline + run(" after.")) +
+            para(run("More: ") + more) +
+            para(linked) +
             para("The end."))
     package = new_docx("Drawn content", body)
     write("features/drawn-content.docx", package.build())
     expect("features/drawn-content.docx", "docx", rtl=False, features={},
            outline=[(1, "Drawn text boxes and equations", 0)],
            text=["Drawn text boxes and equations", "A text box with a fallback:",
-                 "A VML text box:", "A rectangle:", "", "Inline: after.", "The end."],
-           purpose="Text boxes, a shape, and equations that docx-preview 0.4.1 draws, so the "
-                   "core reports nothing as not displayed.")
+                 "A VML text box:", "A rectangle:", "", "Inline: after.", "More:", "Linked",
+                 "The end."],
+           purpose="Text boxes, a shape, and equations that LeanDoc draws, so the core reports "
+                   "nothing as not displayed.")
+
+
+def equations_fixture():
+    """One equation of each Office Math object, each in a paragraph that
+    starts with its name, and an equation paragraph of two lines.
+
+    The reader draws every one as MathML (assets/math.js), so the core
+    reports nothing as not displayed. The window captures (UI-01) show how
+    each web runtime draws them.
+    """
+    def m(text, properties=""):
+        return f"<m:r>{properties}<m:t xml:space=\"preserve\">{xml_escape(text)}</m:t></m:r>"
+
+    x = m("x")
+    plain = '<m:rPr><m:sty m:val="p"/></m:rPr>'
+    equations = [
+        ("Accent", f'<m:acc><m:accPr><m:chr m:val="\u20d7"/></m:accPr><m:e>{m("v")}</m:e></m:acc>'
+                   f'{m("+")}<m:acc><m:e>{x}</m:e></m:acc>'),
+        ("Bar", f'<m:bar><m:barPr><m:pos m:val="top"/></m:barPr><m:e>{m("AB")}</m:e></m:bar>{m("+")}'
+                f'<m:bar><m:e>{m("CD")}</m:e></m:bar>'),
+        ("Border box", f'<m:borderBox><m:e>{m("a=b")}</m:e></m:borderBox>{m("+")}<m:box><m:e>{x}</m:e></m:box>'),
+        ("Delimiters", f'<m:d><m:e>{m("a+b")}</m:e></m:d>{m("+")}<m:d><m:dPr><m:begChr m:val="{{"/>'
+                       f'<m:sepChr m:val="|"/><m:endChr m:val="}}"/></m:dPr><m:e>{x}</m:e><m:e>{m("x>0")}</m:e></m:d>'),
+        ("Equation array", f'<m:eqArr><m:e>{m("y&=ax+b")}</m:e><m:e>{m("2y&=2ax+2b")}</m:e></m:eqArr>'),
+        ("Fractions", f'<m:f><m:num>{m("1")}</m:num><m:den>{m("2")}</m:den></m:f>{m("+")}<m:f><m:fPr>'
+                      f'<m:type m:val="noBar"/></m:fPr><m:num>{m("n")}</m:num><m:den>{m("k")}</m:den></m:f>'
+                      f'{m("+")}<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num>{m("a")}</m:num><m:den>{m("b")}'
+                      '</m:den></m:f>'),
+        ("Function", f'<m:func><m:fName>{m("sin", plain)}</m:fName><m:e>{m("θ")}</m:e></m:func>'),
+        ("Group character", f'<m:groupChr><m:e>{m("a+b+c")}</m:e></m:groupChr>'),
+        ("Limits", f'<m:func><m:fName><m:limLow><m:e>{m("lim", plain)}</m:e><m:lim>{m("n→∞")}</m:lim>'
+                   f'</m:limLow></m:fName><m:e><m:sSub><m:e>{m("a")}</m:e><m:sub>{m("n")}</m:sub>'
+                   f'</m:sSub></m:e></m:func>{m(",")}<m:limUpp><m:e>{m("=")}</m:e><m:lim>{m("def")}</m:lim>'
+                   '</m:limUpp>'),
+        ("Matrix", f'<m:d><m:dPr><m:begChr m:val="["/><m:endChr m:val="]"/></m:dPr><m:e><m:m><m:mr>'
+                   f'<m:e>{m("1")}</m:e><m:e>{m("0")}</m:e></m:mr><m:mr><m:e>{m("0")}</m:e><m:e>{m("1")}</m:e>'
+                   '</m:mr></m:m></m:e></m:d>'),
+        ("N-ary", f'<m:nary><m:sub>{m("0")}</m:sub><m:sup>{m("1")}</m:sup><m:e>{x}<m:r><m:t>dx</m:t></m:r></m:e>'
+                  f'</m:nary>{m("+")}<m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub>{m("i=1")}</m:sub>'
+                  f'<m:sup>{m("n")}</m:sup><m:e>{m("i")}</m:e></m:nary>'),
+        ("Phantom", f'{m("a")}<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e>{m("bbb")}</m:e></m:phant>'
+                    f'{m("c")}'),
+        ("Radicals", f'<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>{m("2")}</m:e></m:rad>'
+                     f'{m("+")}<m:rad><m:deg>{m("3")}</m:deg><m:e>{m("x+1")}</m:e></m:rad>'),
+        ("Scripts", f'<m:sSup><m:e>{x}</m:e><m:sup>{m("2")}</m:sup></m:sSup>{m("+")}<m:sSub><m:e>{x}</m:e>'
+                    f'<m:sub>{m("i")}</m:sub></m:sSub>{m("+")}<m:sSubSup><m:e>{x}</m:e><m:sub>{m("i")}</m:sub>'
+                    f'<m:sup>{m("2")}</m:sup></m:sSubSup>{m("+")}<m:sPre><m:sub>{m("1")}</m:sub>'
+                    f'<m:sup>{m("2")}</m:sup><m:e>{m("F")}</m:e></m:sPre>'),
+    ]
+    body = para("Equations", "Heading1")
+    for name, math in equations:
+        body += para(run(f"{name}: ") + f"<m:oMath>{math}</m:oMath>")
+    body += para('<m:oMathPara><m:oMath>' + m("E=m") + '<m:sSup><m:e>' + m("c") + '</m:e><m:sup>' +
+                 m("2") + '</m:sup></m:sSup></m:oMath><m:oMath>' + m("F=ma") + '</m:oMath></m:oMathPara>')
+    # A text box as Word writes it, its equation in both the DrawingML text
+    # box and the VML fallback docx-preview draws: an accent and a
+    # delimiter without m:dPr, which docx-preview dropped or stopped on.
+    boxed = ('<m:oMath><m:acc><m:accPr><m:chr m:val="\u0303"/></m:accPr><m:e>' + m("y") + '</m:e></m:acc>' +
+             m("+") + '<m:d><m:e>' + m("a+b") + '</m:e></m:d></m:oMath>')
+    body += para(run("Text box: ") + '<w:r><mc:AlternateContent><mc:Choice Requires="wps">' +
+                 wps_text_box(20, boxed) + '</mc:Choice><mc:Fallback>' +
+                 vml_text_box(20, boxed, "width:180pt;height:36pt") +
+                 '</mc:Fallback></mc:AlternateContent></w:r>')
+    body += para("The end.")
+    package = new_docx("Equations", body)
+    write("features/equations.docx", package.build())
+    expect("features/equations.docx", "docx", rtl=False, features={},
+           outline=[(1, "Equations", 0)],
+           text=["Equations"] + [f"{name}:" for name, _ in equations] + ["", "Text box:", "The end."],
+           purpose="One equation of each Office Math object, drawn by the reader as MathML, "
+                   "so the core reports nothing as not displayed.")
 
 
 def tracked_changes_fixture():
@@ -1519,6 +1845,7 @@ def write_expectations():
 def main():
     security_fixtures()
     kind_fixtures()
+    odt_fixtures()
     feature_fixtures()
     write_expectations()
     total = sum(path.stat().st_size for path in ROOT.rglob("*") if path.is_file())
