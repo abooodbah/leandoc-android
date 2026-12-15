@@ -116,7 +116,7 @@
     "suite": "device",
     "tests": "OutlineSheetTest",
     "file": "app/src/main/assets/reader/android-host.js",
-    "old": "    if (event.data === CLOSE_SHEET) {\n      closeSheet(true);\n    } else if",
-    "new": "    if (false) {\n      closeSheet(true);\n    } else if"
+    "old": "    } else if (event.data === CLOSE_SHEET) {\n      closeSheet(true);\n    } else if",
+    "new": "    } else if (false) {\n      closeSheet(true);\n    } else if"
   }
 ]
