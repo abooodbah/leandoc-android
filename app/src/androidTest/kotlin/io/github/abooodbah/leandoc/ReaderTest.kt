@@ -453,6 +453,8 @@ class ReaderTest {
                 Reader.waitFor(scenario, "document.getElementById('fileName').textContent === 'hyperlinks.docx'")
                 Reader.waitForDocument(scenario)
                 assertTrue(picker.seen!!.hasCategory(Intent.CATEGORY_OPENABLE))
+                val types = picker.seen!!.getStringArrayExtra(Intent.EXTRA_MIME_TYPES).orEmpty().toList()
+                assertTrue("the picker offers OpenDocument text: $types", "application/vnd.oasis.opendocument.text" in types)
             }
         } finally {
             Reader.instrumentation.removeMonitor(picker)

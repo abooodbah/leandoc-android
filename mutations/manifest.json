@@ -31,7 +31,60 @@
     "name": "Claim legacy .doc files",
     "suite": "jvm",
     "file": "app/src/main/AndroidManifest.xml",
-    "old": "                <data android:mimeType=\"application/vnd.ms-word.template.macroenabled.12\" />\n            </intent-filter>\n\n            <!-- Some apps",
-    "new": "                <data android:mimeType=\"application/vnd.ms-word.template.macroenabled.12\" />\n                <data android:mimeType=\"application/msword\" />\n            </intent-filter>\n\n            <!-- Some apps"
+    "old": "                <data android:mimeType=\"application/vnd.oasis.opendocument.text\" />\n            </intent-filter>\n\n            <!-- Some apps",
+    "new": "                <data android:mimeType=\"application/vnd.oasis.opendocument.text\" />\n                <data android:mimeType=\"application/msword\" />\n            </intent-filter>\n\n            <!-- Some apps"
+  },
+  {
+    "name": "Drop .odt from the VIEW filter",
+    "suite": "jvm",
+    "file": "app/src/main/AndroidManifest.xml",
+    "old": "                <data android:mimeType=\"application/vnd.oasis.opendocument.text\" />\n            </intent-filter>\n\n            <!-- Some apps",
+    "new": "            </intent-filter>\n\n            <!-- Some apps"
+  },
+  {
+    "name": "Drop .odt from the SEND filter",
+    "suite": "jvm",
+    "file": "app/src/main/AndroidManifest.xml",
+    "old": "                <data android:mimeType=\"application/vnd.oasis.opendocument.text\" />\n            </intent-filter>\n        </activity>",
+    "new": "            </intent-filter>\n        </activity>"
+  },
+  {
+    "name": "Match .odt names with one dot only",
+    "suite": "jvm",
+    "file": "app/src/main/AndroidManifest.xml",
+    "old": "                <data android:pathPattern=\".*\\\\..*\\\\.odt\" />\n                <data android:pathPattern=\".*\\\\..*\\\\..*\\\\.odt\" />\n",
+    "new": ""
+  },
+  {
+    "name": "Drop .odt from the VIEW filter, on the emulator",
+    "suite": "device",
+    "tests": "OpenWithTest",
+    "file": "app/src/main/AndroidManifest.xml",
+    "old": "                <data android:mimeType=\"application/vnd.oasis.opendocument.text\" />\n            </intent-filter>\n\n            <!-- Some apps",
+    "new": "            </intent-filter>\n\n            <!-- Some apps"
+  },
+  {
+    "name": "Match no .odt names, on the emulator",
+    "suite": "device",
+    "tests": "OpenWithTest",
+    "file": "app/src/main/AndroidManifest.xml",
+    "old": "                <data android:pathPattern=\".*\\\\.odt\" />\n                <data android:pathPattern=\".*\\\\..*\\\\.odt\" />\n                <data android:pathPattern=\".*\\\\..*\\\\..*\\\\.odt\" />\n",
+    "new": ""
+  },
+  {
+    "name": "Drop .odt from the SEND filter, on the emulator",
+    "suite": "device",
+    "tests": "OpenWithTest",
+    "file": "app/src/main/AndroidManifest.xml",
+    "old": "                <data android:mimeType=\"application/vnd.oasis.opendocument.text\" />\n            </intent-filter>\n        </activity>",
+    "new": "            </intent-filter>\n        </activity>"
+  },
+  {
+    "name": "Leave .odt out of the file picker",
+    "suite": "device",
+    "tests": "ReaderTest#theOpenButtonUsesTheSystemFilePicker",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "            \"application/vnd.oasis.opendocument.text\",\n",
+    "new": ""
   }
 ]
