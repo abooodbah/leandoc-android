@@ -119,8 +119,12 @@ SwiftShader, no GPU), taking turns.
    the annotated tag v0.4.0 on the merge, the "Release files" workflow for
    it (APK, bundle, a `.sha256` for each, the notes), and the "Play bundle"
    workflow, if this session may push tags.
-8. After the release: the README, the site and the screenshots up to date
-   with 0.4.0, as #34 did for 0.3.0. The screenshots job runs only for
+8. After the release, before the README and site: the budgets job run by
+   hand on v0.4.0 with v0.3.0 as the base, on one emulator, for cold
+   start, APK and bundle size, total PSS after the 300-page document and
+   gfxinfo jank. The job gains a `base` input for this; per-PR numbers
+   against a moving main do not add up to it. Then the README, the site
+   and the screenshots up to date with 0.4.0, as #34 did for 0.3.0. The screenshots job runs only for
    branches that start with `store`; it is changed to also run for this
    session's branch names.
 9. The Play description in `fastlane/metadata/android/en-US/` and its copy
@@ -138,6 +142,13 @@ SwiftShader, no GPU), taking turns.
   300-page document's median of 5 by 1.4% (3,511 against 3,461 ms), and
   single documents by up to 40% (tables.docx). Compare sums, not single
   documents.
+- #38: the CI workflow run by hand takes a `base` (a tag, branch or
+  commit). With one, the budgets job runs as for a pull request: the ref
+  of the run is the branch and the base is built beside it, so
+  `v0.4.0` against `v0.3.0` runs on one emulator. Both builds also make
+  the release bundle, and the summary gives the two bundle sizes and the
+  two commits. The base reaches the shell through the environment, not
+  pasted into the script.
 
 ## Round 0.3.0 (November 2026)
 

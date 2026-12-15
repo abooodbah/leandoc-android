@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      base:
+        description: "Also run the budgets job: compare the ref of this run with this tag, branch or commit (for example v0.3.0)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -241,7 +246,9 @@ jobs:
   measure:
     name: Budgets on the emulator (API 34)
     # Compares this branch with the branch it merges into, on one emulator.
-    if: github.event_name == 'pull_request'
+    # Run by hand with a base, it compares the ref of the run with that base
+    # the same way, for example a release tag with the one before it.
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.base != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -280,20 +287,25 @@ jobs:
 
       - name: Build this branch
         run: |
-          ./gradlew --no-daemon -PdebugSignRelease :app:assembleRelease :app:assembleDebugAndroidTest
+          ./gradlew --no-daemon -PdebugSignRelease :app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest
           mkdir -p measure
           cp app/build/outputs/apk/release/app-release.apk measure/branch.apk
+          cp app/build/outputs/bundle/release/app-release.aab measure/branch.aab
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk measure/fixtures.apk
           ./gradlew --no-daemon :baseline:assembleRelease
           cp baseline/build/outputs/apk/release/baseline-release.apk measure/empty.apk
 
-      - name: Build the base branch
+      - name: Build the base
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base }}
         run: |
-          git worktree add ../base "origin/${{ github.base_ref }}"
-          if (cd ../base && ./gradlew --no-daemon -PdebugSignRelease assembleRelease); then
+          git worktree add ../base "$BASE"
+          echo "Base: $BASE ($(git -C ../base rev-parse --short HEAD)). Branch: $(git rev-parse --short HEAD)." | tee measure/refs.txt
+          if (cd ../base && ./gradlew --no-daemon -PdebugSignRelease assembleRelease bundleRelease); then
             cp ../base/app/build/outputs/apk/release/app-release.apk measure/base.apk
+            cp ../base/app/build/outputs/bundle/release/app-release.aab measure/base.aab
           else
-            echo "The base branch does not build a release APK."
+            echo "The base does not build a release APK and bundle."
           fi
 
       - name: Measure
@@ -315,6 +327,14 @@ jobs:
         if: always()
         run: |
           echo "Emulator: API 34 AOSP image, x86_64, pixel_6 profile, 4 cores, SwiftShader graphics." | tee -a "$GITHUB_STEP_SUMMARY"
+          cat measure/refs.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+          {
+            echo
+            echo "| Release bundle, signed with the debug key | base | branch |"
+            echo "| --- | ---: | ---: |"
+            echo "| AAB (bytes) | $(stat -c %s measure/base.aab 2>/dev/null || echo NA) | $(stat -c %s measure/branch.aab 2>/dev/null || echo NA) |"
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           cat measure/results.md | tee -a "$GITHUB_STEP_SUMMARY" || true
 
   screenshots:
