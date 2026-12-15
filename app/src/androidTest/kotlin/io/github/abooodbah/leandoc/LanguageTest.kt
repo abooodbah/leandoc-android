@@ -114,8 +114,10 @@ class LanguageTest {
             assertEquals(JAPANESE, Reader.js(scenario, LABELS))
             Reader.swipeUp(scenario)
             Reader.waitFor(scenario, "${Reader.SCROLL_TOP} > 0")
+            // Wider than a phone, the buttons go back to the toolbar and the
+            // group that holds them on a phone leaves the page.
             Reader.landscape(scenario) {
-                assertEquals(JAPANESE, Reader.js(scenario, LABELS))
+                assertEquals(JAPANESE.substringBeforeLast('|'), Reader.js(scenario, LABELS_IN_THE_TOOLBAR))
             }
             assertEquals(JAPANESE, Reader.js(scenario, LABELS))
             openSheet(scenario)
@@ -280,7 +282,8 @@ class LanguageTest {
         }
         for ((name, type) in listOf("features/styles.docx" to Reader.DOCX, "kinds/opendocument.odt" to ODT)) {
             open(name, type) { scenario ->
-                Reader.narrow(scenario, 320)
+                // The reading view of an .odt has no fit zoom to wait for.
+                if (type == ODT) narrowTo320(scenario) else Reader.narrow(scenario, 320)
                 assertEquals(language, Reader.js(scenario, "document.documentElement.lang"))
                 assertEquals("$name, main screen", "", Reader.js(scenario, cutOff(MAIN)))
                 openSheet(scenario)
@@ -293,17 +296,21 @@ class LanguageTest {
         val launcher = Intent(Intent.ACTION_MAIN).setClass(Reader.context, MainActivity::class.java)
         ActivityScenario.launch<MainActivity>(launcher).use { scenario ->
             Reader.waitForState(scenario)
-            scenario.onActivity { activity ->
-                val view = activity.webViewForTest!!
-                view.layoutParams = view.layoutParams.apply {
-                    width = (320 * activity.resources.displayMetrics.density).toInt()
-                }
-            }
-            Reader.waitFor(scenario, "document.documentElement.clientWidth <= 320")
-            SystemClock.sleep(200)
+            narrowTo320(scenario)
             assertEquals(language, Reader.js(scenario, "document.documentElement.lang"))
             assertEquals("the screen with no document", "", Reader.js(scenario, cutOff(STATE)))
         }
+    }
+
+    private fun narrowTo320(scenario: ActivityScenario<MainActivity>) {
+        scenario.onActivity { activity ->
+            val view = activity.webViewForTest!!
+            view.layoutParams = view.layoutParams.apply {
+                width = (320 * activity.resources.displayMetrics.density).toInt()
+            }
+        }
+        Reader.waitFor(scenario, "document.documentElement.clientWidth <= 320")
+        SystemClock.sleep(200)
     }
 
     private fun open(name: String, type: String = Reader.DOCX, block: (ActivityScenario<MainActivity>) -> Unit) =
@@ -380,6 +387,18 @@ class LanguageTest {
             document.querySelector('#outlineSheet .android-sheet-close').getAttribute('aria-label'),
             document.getElementById('editorButton').textContent.trim(),
             document.querySelector('.phone-actions').getAttribute('aria-label')
+          ].join('|')"""
+
+        /** [LABELS] without the group of buttons, which is in the page only at phone width. */
+        const val LABELS_IN_THE_TOOLBAR = """[
+            document.getElementById('findInput').placeholder,
+            document.getElementById('openButton').textContent.trim(),
+            document.getElementById('settingsButton').getAttribute('aria-label'),
+            document.getElementById('settingsTitle').textContent,
+            document.getElementById('outlineButton').getAttribute('aria-label'),
+            document.getElementById('outlineSheetTitle').textContent,
+            document.querySelector('#outlineSheet .android-sheet-close').getAttribute('aria-label'),
+            document.getElementById('editorButton').textContent.trim()
           ].join('|')"""
 
         // English from reader.html and the app; Chinese and Japanese from the
