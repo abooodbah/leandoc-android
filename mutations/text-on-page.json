@@ -46,5 +46,36 @@
     "file": "app/src/main/assets/reader/reader.js",
     "old": "  var KEEP_STEPS = 12;",
     "new": "  var KEEP_STEPS = 1;"
+  },
+  {
+    "name": "Do not have the reader look again after a change of zoom",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "        scroller.dispatchEvent(new Event(\"scroll\"));\n",
+    "new": "",
+    "suite": "device",
+    "tests": "TextOnThePageTest"
+  },
+  {
+    "name": "Leave the pages on screen marked as looked at",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "            page[KEPT] = false;\n",
+    "new": "",
+    "suite": "device",
+    "tests": "TextOnThePageTest"
+  },
+  {
+    "name": "Have the reader look again in the next frame",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "      var LOOK_AGAIN_FRAMES = 10;",
+    "new": "      var LOOK_AGAIN_FRAMES = 1;",
+    "suite": "device",
+    "tests": "TextOnThePageTest"
+  },
+  {
+    "name": "Mark the pages under another name than the reader's",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "      var KEPT = \"__ldKept\";",
+    "new": "      var KEPT = \"__ldKeep\";",
+    "suite": "jvm"
   }
 ]

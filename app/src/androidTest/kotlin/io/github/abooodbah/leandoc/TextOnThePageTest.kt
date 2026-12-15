@@ -264,10 +264,13 @@ class TextOnThePageTest {
         pagesInViewKeepTheirText(scenario)
     }
 
+    // Counts scrolls only: the scroll event android-host.js sends to have
+    // the reader look at the pages again moves nothing (isTrusted is false).
     private fun countScrolls(scenario: ActivityScenario<MainActivity>) {
         Reader.js(
             scenario,
-            "window.__scrolls = 0; document.getElementById('docScroller').addEventListener('scroll', function () { window.__scrolls += 1; })",
+            "window.__scrolls = 0; document.getElementById('docScroller').addEventListener('scroll', " +
+                "function (event) { if (event.isTrusted) window.__scrolls += 1; })",
         )
     }
 
