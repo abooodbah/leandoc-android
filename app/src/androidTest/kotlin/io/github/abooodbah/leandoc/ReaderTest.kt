@@ -290,6 +290,55 @@ class ReaderTest {
         }
     }
 
+    // Desktop 0.5.0's settings end in two links, to the source and to the
+    // other Lean apps. As a link in a document, each is handed to another
+    // app with a VIEW intent; the page never loads it, and the app has no
+    // INTERNET permission (LaunchTest, and the release APK check in CI).
+    @Test
+    fun theSettingsLinksGoToAnotherAppAndNeverLoadInThePage() {
+        val browser = object : Instrumentation.ActivityMonitor() {
+            val seen = java.util.concurrent.CopyOnWriteArrayList<Intent>()
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_VIEW || intent.data?.scheme?.startsWith("http") != true) return null
+                seen += intent
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        Reader.instrumentation.addMonitor(browser)
+        try {
+            Reader.open("features/styles.docx").use { scenario ->
+                Reader.waitForDocument(scenario)
+                val links = listOf("settingsSourceLink" to "https://github.com/abooodbah/leandoc", "settingsOtherAppsLink" to "https://abooodbah.github.io/")
+                for ((id, href) in links) {
+                    Reader.js(scenario, "document.getElementById('settingsButton').click()")
+                    Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
+                    assertEquals(href, Reader.js(scenario, "document.getElementById('$id').getAttribute('href')"))
+                    val before = browser.seen.size
+                    Reader.js(scenario, "document.getElementById('$id').click()")
+                    val deadline = SystemClock.uptimeMillis() + 10_000
+                    while (browser.seen.size == before && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
+                    assertEquals("$id was handed to another app once", before + 1, browser.seen.size)
+                    val intent = browser.seen.last()
+                    assertEquals(href, intent.data.toString())
+                    assertTrue("$id: ${intent.categories}", intent.hasCategory(Intent.CATEGORY_BROWSABLE))
+                    assertEquals("the intent names no component", null, intent.component)
+                    SystemClock.sleep(500)
+                    assertTrue("the page stayed: ${Reader.webView(scenario).url}", Reader.webView(scenario).url.orEmpty().startsWith("https://reader.leandoc.invalid/reader.html"))
+                    assertEquals("https://reader.leandoc.invalid", Reader.js(scenario, "location.origin"))
+                    assertTrue(Reader.js(scenario, "document.getElementById('readerPane').hidden") == false)
+                    Reader.js(scenario, "document.getElementById('settingsClose').click()")
+                    Reader.waitFor(scenario, "document.getElementById('settingsPanel').hidden")
+                }
+                scenario.onActivity { activity ->
+                    val asked = activity.blockedRequests.filter { url -> links.any { url.startsWith(it.second.trimEnd('/')) } }
+                    assertEquals("the WebView never asked for either page", emptyList<String>(), asked)
+                }
+            }
+        } finally {
+            Reader.instrumentation.removeMonitor(browser)
+        }
+    }
+
     @Test
     fun thePageCannotReachTheNetwork() {
         Reader.open("features/styles.docx").use { scenario ->
