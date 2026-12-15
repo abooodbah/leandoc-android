@@ -23,6 +23,32 @@
     };
   }
 
+  // The app sends the label of the button that offers the file to other
+  // apps in the interface language, from its own strings. The desktop's
+  // wording reads a label it does not know as an editor's name, so "Open in
+  // another app" would read "Open in {name}" with the name "another app" in
+  // Chinese or Japanese. Here the page shows the app's label as it is.
+  // fidelity.js sets window.LeanDocText after this file has run; the object
+  // it sets is frozen, so a copy is kept.
+  var pageText = null;
+  Object.defineProperty(window, "LeanDocText", {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      return pageText;
+    },
+    set: function (api) {
+      var copy = {};
+      Object.keys(api || {}).forEach(function (key) {
+        copy[key] = api[key];
+      });
+      copy.editorActionLabel = function (label) {
+        return typeof label === "string" ? label.trim() : "";
+      };
+      pageText = Object.freeze(copy);
+    }
+  });
+
   function send(message) {
     var text = String(message);
     if (port) {
@@ -41,6 +67,11 @@
   // Messages for this file rather than the reader. The app sends this one
   // when the back gesture should close an open sheet.
   var CLOSE_SHEET = '{"type":"closeSheet"}';
+
+  // The labels this file adds that the desktop has no words for, in the
+  // interface language. The app sends them before each host message.
+  var ANDROID_LABELS = '{"type":"androidLabels",';
+  var labels = { actions: "Document actions" };
 
   // The system's light and dark setting as the app sees it. The page's
   // prefers-color-scheme follows the system only when the page is created,
@@ -78,8 +109,65 @@
       }
     } else if (event.data === CLOSE_SHEET) {
       closeSheet(true);
+    } else if (typeof event.data === "string" && event.data.indexOf(ANDROID_LABELS) === 0) {
+      receiveLabels(event.data);
     } else if (window.LeanDocHost && typeof event.data === "string") {
       window.LeanDocHost.receive(event.data);
+    }
+  }
+
+  function receiveLabels(text) {
+    var data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (_error) {
+      return;
+    }
+    if (data && typeof data.actions === "string") {
+      labels.actions = data.actions;
+    }
+    relabel();
+  }
+
+  // The desktop's text for [key] in the page's language: its table names
+  // these controls, though not for this file's sheets and buttons.
+  function desktopText(key, english) {
+    var strings = window.LeanDocText && window.LeanDocText.strings;
+    if (!strings || !strings.hasKey(key)) {
+      return english;
+    }
+    return strings.text(document.documentElement.lang || "en", key);
+  }
+
+  // Names the sheets and buttons this file adds, in the page's language.
+  // It runs when the page is set up, after the reader has written a
+  // translated page's first paint, and each time the app sends its labels,
+  // which it does after each change of language: by then the reader has
+  // written its own names over the settings button, which here holds the
+  // settings only, without shortcuts.
+  function relabel() {
+    var settings = document.getElementById("settingsButton");
+    if (settings) {
+      var title = desktopText("settings.title", "Settings");
+      settings.setAttribute("aria-label", title);
+      settings.title = title;
+    }
+    var close = desktopText("native.menuClose", "Close");
+    document.querySelectorAll(".android-sheet-close").forEach(function (button) {
+      button.setAttribute("aria-label", close);
+    });
+    var label = document.getElementById("outlineLabel");
+    var outline = label ? label.textContent.trim() : "";
+    var button = document.getElementById("outlineButton");
+    var heading = document.getElementById("outlineSheetTitle");
+    if (outline && button && heading) {
+      button.setAttribute("aria-label", outline);
+      button.title = outline;
+      heading.textContent = outline;
+    }
+    var actions = document.querySelector(".phone-actions");
+    if (actions) {
+      actions.setAttribute("aria-label", labels.actions);
     }
   }
 
@@ -304,7 +392,6 @@
     var close = document.createElement("button");
     close.type = "button";
     close.className = "android-sheet-close";
-    close.setAttribute("aria-label", "Close");
     close.appendChild(icon(["M4 4l8 8M12 4l-8 8"]));
     head.appendChild(heading);
     head.appendChild(close);
@@ -366,8 +453,6 @@
     button.id = "outlineButton";
     button.type = "button";
     button.className = "button button-ghost android-icon-button doc-control";
-    button.setAttribute("aria-label", title);
-    button.title = title;
     button.hidden = outline.hidden;
     button.appendChild(icon(["M2.5 4h1M6 4h7.5M2.5 8h1M6 8h7.5M2.5 12h1M6 12h7.5"]));
     toolbarSlot(button);
@@ -412,15 +497,13 @@
   // The desktop's settings panel. On a phone it rises from the bottom like
   // the outline sheet (android.css), without the keyboard shortcut list.
   // The app hears when it opens, so back closes it, and the button is named
-  // for what it holds here.
+  // for what it holds here (relabel).
   function setUpSettingsPanel() {
     var panel = document.getElementById("settingsPanel");
     var button = document.getElementById("settingsButton");
     if (!panel || !button) {
       return;
     }
-    button.setAttribute("aria-label", "Settings");
-    button.title = "Settings";
     new MutationObserver(function () {
       tellApp(!panel.hidden);
     }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
@@ -493,7 +576,6 @@
     var actions = document.createElement("div");
     actions.className = "phone-actions";
     actions.setAttribute("role", "group");
-    actions.setAttribute("aria-label", "Document actions");
     var phone = window.matchMedia("(max-width: 760px)");
     var search = toolbar.querySelector(".search-field");
     var placeOutline = setUpOutlineSheet(function (button) {
@@ -520,5 +602,6 @@
     } else if (phone.addListener) {
       phone.addListener(place);
     }
+    relabel();
   });
 }());

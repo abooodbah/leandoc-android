@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simplified Chinese from desktop LeanDoc 0.4.0 (assets/fidelity.js),
+     word for word, for the app's strings whose English the desktop
+     translates. Android uses these for zh-CN, zh-SG, zh-Hans and zh. -->
+<resources>
+    <string name="out_of_memory">LeanDoc 在读取此文件时内存不足。</string>
+</resources>

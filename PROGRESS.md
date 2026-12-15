@@ -198,7 +198,37 @@ SwiftShader, no GPU), taking turns.
   documents 89,254 against 92,120 ms (+3.2%), over the two `.odt` files
   6,299 against 4,844 ms. The branch changes the manifest and the
   picker's types only; what draws a page is the same as main's, and
-  single documents moved from -39.7% to +100.1% in this run.
+  single documents moved from -39.7% to +100.1% in this run. The run on
+  the merged head (49560426832) had styles.docx 2,068 against 1,984 ms,
+  the 300-page document 3,993 against 4,058 ms and the 38 Word documents
+  79,230 against 79,041 ms (-0.2%).
+- #41, a test that brings a page on screen with no scroll (turned to
+  landscape and back), was closed unmerged: it failed on the emulator
+  without a mutation (see Known gaps).
+- #40: the Simplified Chinese and Japanese interface. The app's own text
+  is in `values/strings.xml`, with `values-zh-rCN` and `values-ja` taking
+  the desktop's words where the desktop has the same sentence; 12 strings
+  that exist only on Android stay English there and are listed in the
+  pull request. The settings sheet has the desktop's Language choice,
+  saved as `language` beside the theme; with none, or a name 0.3.0 never
+  wrote, the app follows the phone. The page opens as
+  `reader.html?lang=`, so its first paint is in the chosen language, and
+  `android-host.js` labels its sheets with the desktop's strings. The
+  bundle keeps every language in the base APK, so a language chosen in
+  the app is always there. Emulator tests in Chinese and Japanese, set in
+  the app and as the phone's per-app language, check that the main screen
+  and the settings sheet fit at 320 dp with nothing cut off. The stale
+  entries of `phone.json` and `reader.json` are up to date and caught
+  again. 16 of the 17 language mutations fail a test; the 17th is under
+  Known gaps. Budgets, run 49559484234 (main against the branch): release
+  APK 1,874,752 against 1,877,624 bytes, bundle 1,847,011 against
+  1,853,263 bytes; styles.docx drawn 1,666 against 1,770 ms; the 300-page
+  document 3,373 against 3,320 ms, total PSS after it 157,687 against
+  157,572 KB; the 38 Word documents 64,249 against 65,759 ms (+2.4%).
+  The app's memory after the 24 MB photo document was 79,484 against
+  152,235 KB in that run; that measure is about 80 or about 150 MB from
+  run to run for main and branches alike (base 152,687 KB in one #37
+  run), so it is not the branch.
 
 ## Round 0.3.0 (November 2026)
 
@@ -507,9 +537,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## In progress
 
-- Round 0.4.0: steps 1 to 4 of the plan above are merged (see "Done in
+- Round 0.4.0: steps 1 to 5 of the plan above are merged (see "Done in
   round 0.4.0"), and the budgets job can compare two refs by hand (#38).
-  Step 5, the Chinese and Japanese interface, is next.
+  Step 6, "Source and issues" opening this repository, is next.
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on
   2026-12-03 (#34).
@@ -518,9 +548,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## Remaining
 
-- Round 0.4.0, steps 5 to 9 of its plan.
-- The mutation lists: bring two stale entries of `phone.json` and
-  `reader.json` up to date.
+- Round 0.4.0, steps 6 to 9 of its plan.
+- Translations of the 12 strings that exist only on Android (listed in
+  #40); they show in English in Chinese and Japanese until then.
 - Check one 0.3.0 download with `gh attestation verify`.
 - The phone test below, on real hardware, now with the two-column paper:
   check that its floating table and figure, its columns and its last lines
@@ -580,6 +610,22 @@ the last port's budgets were main before and after that port, not 0.1.2.
   document area's edge as they are, so on such a WebView the highlight
   moves on later than the heading passes; by how much was not measured.
   Current WebView (128 and later) is not affected.
+- The mutation "Do not look at a page that comes on screen" of
+  `text-on-page.json` is not caught: every test scrolls to the page it
+  checks, and the reader also looks at the pages in the window on each
+  scroll. A test without a scroll (#41: lines drawn 2 px taller than
+  measured, turned to landscape and back at the top of the two-column
+  paper) failed on the emulator's WebView 113 without any mutation: the
+  first page, on screen the whole time, kept a line past its edge at the
+  43% fit zoom (run 49559108975). In Chrome 158 the same steps keep the
+  text, with this reader and with 0.3.0's. A scroll brings the reader's
+  check. Whether a phone with WebView before 128 shows it with real
+  fonts was not checked.
+- The mutation "Leave an error on screen in the old language" of
+  `language.json` cannot fail a test yet: the page draws a failure again
+  in the new language itself, and the app's sentences it sends are
+  English in all three languages except the out-of-memory one, which a
+  test cannot cause.
 
 ## Measured numbers
 

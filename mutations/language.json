@@ -1,0 +1,129 @@
+[
+  {
+    "name": "Keep an unknown saved language",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/InterfaceLanguage.kt",
+    "old": "        } ?: \"system\"\n",
+    "new": "        } ?: text\n"
+  },
+  {
+    "name": "Show a language the page has no table for",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/InterfaceLanguage.kt",
+    "old": "        return if (chosen in LANGUAGES) chosen else \"en\"\n",
+    "new": "        return chosen\n"
+  },
+  {
+    "name": "Send the page no language setting",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/HostMessages.kt",
+    "old": "        .put(\"language\", language)\n",
+    "new": ""
+  },
+  {
+    "name": "Send the page no phone language",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/HostMessages.kt",
+    "old": "        .put(\"systemLanguage\", systemLanguage)\n",
+    "new": ""
+  },
+  {
+    "name": "Use the desktop's code for a file over the limit",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/HostMessages.kt",
+    "old": "    const val CODE_TOO_LARGE = \"android-too-large\"\n",
+    "new": "    const val CODE_TOO_LARGE = \"too-large\"\n"
+  },
+  {
+    "name": "Save the page's language choice as sent",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/ReaderCommand.kt",
+    "old": "SetLanguage(InterfaceLanguage.settingName(it))",
+    "new": "SetLanguage(it)"
+  },
+  {
+    "name": "Split the languages out of the Play bundle",
+    "suite": "jvm",
+    "file": "app/build.gradle.kts",
+    "old": "            enableSplit = false\n",
+    "new": "            enableSplit = true\n"
+  },
+  {
+    "name": "Name the Chinese resources English",
+    "suite": "jvm",
+    "file": "app/src/main/res/values-zh-rCN/language.xml",
+    "old": ">zh-CN<",
+    "new": ">en<"
+  },
+  {
+    "name": "Write a new Japanese sentence",
+    "suite": "jvm",
+    "file": "app/src/main/res/values-ja/strings.xml",
+    "old": "メモリ",
+    "new": "記憶"
+  },
+  {
+    "name": "Ignore a saved language",
+    "suite": "device",
+    "tests": "LanguageTest",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "        language = InterfaceLanguage.settingName(prefs.getString(KEY_LANGUAGE, null))\n",
+    "new": ""
+  },
+  {
+    "name": "Load the page without its language",
+    "suite": "device",
+    "tests": "LanguageTest#aSavedLanguageIsUsedFromTheFirstPaintAndKeptThroughScrollAndRotation",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "        pageUrl = ReaderAssets.pageUrl(interfaceLanguage())\n",
+    "new": "        pageUrl = ReaderAssets.PAGE_URL\n"
+  },
+  {
+    "name": "Do not save the language choice",
+    "suite": "device",
+    "tests": "LanguageTest",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "                prefs.edit().putString(KEY_LANGUAGE, language).apply()\n",
+    "new": ""
+  },
+  {
+    "name": "Leave an error on screen in the old language",
+    "suite": "device",
+    "tests": "LanguageTest#anErrorOnScreenFollowsALanguageChange",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "                if (shown is Shown.Fallback) sendCurrentView()\n",
+    "new": ""
+  },
+  {
+    "name": "Give a file over the limit the desktop's code",
+    "suite": "device",
+    "tests": "LanguageTest#aFileOverTheLimitKeepsTheAppsSentenceInChinese",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "HostMessages.CODE_TOO_LARGE, R.string.too_large",
+    "new": "\"too-large\", R.string.too_large"
+  },
+  {
+    "name": "Read the app's label as an editor's name",
+    "suite": "device",
+    "tests": "LanguageTest",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "      copy.editorActionLabel = function (label) {\n        return typeof label === \"string\" ? label.trim() : \"\";\n      };\n",
+    "new": ""
+  },
+  {
+    "name": "Keep the first labels after a language change",
+    "suite": "device",
+    "tests": "LanguageTest",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "      receiveLabels(event.data);\n",
+    "new": "      return;\n"
+  },
+  {
+    "name": "Name the close buttons in English only",
+    "suite": "device",
+    "tests": "LanguageTest",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "    var close = desktopText(\"native.menuClose\", \"Close\");\n",
+    "new": "    var close = \"Close\";\n"
+  }
+]

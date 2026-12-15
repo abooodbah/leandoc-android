@@ -19,9 +19,12 @@ class PoliciesTest {
     @Test
     fun otherLinksAreRefused() {
         for (href in listOf("javascript:alert(1)", "file:///etc/hosts", "data:text/html,x", "ms-word:ofe|u|x", "//host/x")) {
-            assertTrue(href, LinkAction.forHref(href) is LinkAction.Refuse)
+            assertEquals(href, LinkAction.Refuse(LinkAction.Reason.SCHEME), LinkAction.forHref(href))
         }
-        assertTrue((LinkAction.forHref("other.docx") as LinkAction.Refuse).message.contains("other files"))
+        // The app says why in the interface language (R.string.link_other_files).
+        for (href in listOf("other.docx", "../notes/other.docx", "folder/")) {
+            assertEquals(href, LinkAction.Refuse(LinkAction.Reason.OTHER_FILE), LinkAction.forHref(href))
+        }
         assertEquals(LinkAction.Ignore, LinkAction.forHref("#_Toc1"))
     }
 
@@ -66,6 +69,9 @@ class PoliciesTest {
         assertFalse(WebViewSupport.isSupported("79.0.3945.136"))
         assertFalse(WebViewSupport.isSupported("69.0.3497.100"))
         assertFalse(WebViewSupport.isSupported(null))
-        assertTrue(WebViewSupport.message("69.0.3497.100").contains("69.0.3497.100"))
+        // The message itself is R.string.webview_needed.
+        assertEquals("69.0.3497.100", WebViewSupport.found("69.0.3497.100"))
+        assertEquals(null, WebViewSupport.found(null))
+        assertEquals(null, WebViewSupport.found("  "))
     }
 }

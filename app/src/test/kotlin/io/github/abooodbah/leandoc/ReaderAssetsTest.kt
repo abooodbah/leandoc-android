@@ -43,6 +43,14 @@ class ReaderAssetsTest {
 
     // The reader loads its equation code (desktop 0.5.0) from /math.js, only
     // for a document with an equation.
+    // The page reads ?lang= for its first paint; the file is the same.
+    @Test
+    fun thePageOpensInTheInterfaceLanguage() {
+        assertEquals("https://reader.leandoc.invalid/reader.html?lang=zh-CN", ReaderAssets.pageUrl("zh-CN"))
+        assertEquals("https://reader.leandoc.invalid/reader.html?lang=ja", ReaderAssets.pageUrl("ja"))
+        assertEquals(ReaderAssets.Route.Asset("reader/reader.html", "text/html"), ReaderAssets.route(ReaderAssets.pageUrl("en")))
+    }
+
     @Test
     fun servesTheEquationCode() {
         assertEquals(
