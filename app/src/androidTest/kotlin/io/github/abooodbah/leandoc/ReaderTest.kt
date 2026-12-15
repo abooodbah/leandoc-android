@@ -308,7 +308,9 @@ class ReaderTest {
         try {
             Reader.open("features/styles.docx").use { scenario ->
                 Reader.waitForDocument(scenario)
-                val links = listOf("settingsSourceLink" to "https://github.com/abooodbah/leandoc", "settingsOtherAppsLink" to "https://abooodbah.github.io/")
+                // "Source and issues" opens this app's repository, where its issues go;
+                // the desktop's page names the desktop's.
+                val links = listOf("settingsSourceLink" to "https://github.com/abooodbah/leandoc-android", "settingsOtherAppsLink" to "https://abooodbah.github.io/")
                 for ((id, href) in links) {
                     Reader.js(scenario, "document.getElementById('settingsButton').click()")
                     Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")

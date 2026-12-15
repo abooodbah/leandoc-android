@@ -68,6 +68,9 @@
   // when the back gesture should close an open sheet.
   var CLOSE_SHEET = '{"type":"closeSheet"}';
 
+  // This app's repository, for the settings sheet's "Source and issues".
+  var SOURCE_URL = "https://github.com/abooodbah/leandoc-android";
+
   // The labels this file adds that the desktop has no words for, in the
   // interface language. The app sends them before each host message.
   var ANDROID_LABELS = '{"type":"androidLabels",';
@@ -569,6 +572,14 @@
     new MutationObserver(function () {
       tellApp(!panel.hidden);
     }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+    // "Source and issues" opens this app's repository, where its issues go.
+    // The desktop's page names the desktop's. The reader reads the link's
+    // address when it is tapped and hands it to the app, which opens it in
+    // another app.
+    var source = document.getElementById("settingsSourceLink");
+    if (source) {
+      source.setAttribute("href", SOURCE_URL);
+    }
   }
 
   function closeOpenSheet() {
