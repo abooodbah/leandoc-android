@@ -294,6 +294,41 @@ SwiftShader, no GPU), taking turns.
   main eb66894 (run 49607494975): the 38 Word documents +0.6%, the
   300-page document 3,267 against 3,490 ms (+6.8%), `styles.docx` drawn
   1,646 against 1,564 ms; the APK grows by 184 bytes.
+  Final run 49628662805, with the builds' order flipped every round: the
+  38 Word documents +0.9%, the 300-page document 4,570 against 4,608 ms.
+- #45: version 0.4.0 (code 6). CHANGELOG.md, `docs/releases/v0.4.0.md`,
+  fastlane `changelogs/6.txt` and the README's current version. Before
+  it, main's code (#43 and #44 merged, throwaway branch
+  `ccr-48c57e88-pl43xg-prebump-budgets`) was measured against v0.3.0 by
+  hand, three times, with the builds' order flipped every round:
+
+  | Measure | Run 49622238899 | Run 49628890112 | Run 49634045873 |
+  | --- | ---: | ---: | ---: |
+  | Empty app, first frame (ms) | 583 | 442 | 566 |
+  | `styles.docx` drawn, 0.3.0 against 0.4.0 (ms, median of 18) | 1,983 / 2,234 (+12.7%) | 1,417 / 1,435 (+1.3%) | 2,052 / 2,276 (+10.9%) |
+  | The same, mean of 18 | +7.8% | +2.7% | +6.5% |
+  | `styles.docx` in the test documents (median of 4) | +4.9% | +12.6% | +2.7% |
+  | 38 Word documents, sum | +0.6% | +11.0% | +1.8% |
+  | The same, rounds 1 and 3 / rounds 2 and 4 | +2.3% / -0.4% | +5.4% / +12.5% | +3.7% / +5.1% |
+  | 300-page document drawn (ms, median of 6) | 4,405 / 4,234 (-3.9%) | 2,916 / 2,890 (-0.9%) | 4,293 / 4,440 (+3.4%) |
+  | Total PSS after it (KB) | 157,030 / 159,457 | 157,606 / 159,172 | 158,224 / 160,117 |
+  | Document sent to the page (ms from creation) | 790 / 784 | 537 / 534 | 772 / 814 |
+  | Rendered | 1,702 / 1,742 | 1,099 / 1,097 | 1,704 / 1,779 |
+  | Drawn | 1,810 / 2,012 | 1,256 / 1,289 | 1,862 / 2,065 |
+
+  Small documents are drawn later with 0.4.0 in every run, by about 5 to
+  8% on the means; two medians of `styles.docx` are over 10%. The two
+  builds are equal up to the document message in runs 1 and 2, and the
+  reader's own render time of `styles.docx` is not higher (96 against
+  90, 61 against 54, 100 against 83 ms). The step from "rendered" to
+  "drawn" differed as much on two builds of one app (165 against 330 ms,
+  run 49621970564), so the rest is not traced to a cause, and nothing
+  was changed for it. Splitting it by pull request needs several runs per
+  commit. The APK grows from 1,568,933 to 1,878,568 bytes (+19.7%) and
+  the bundle from 1,507,012 to 1,854,239 bytes (+23.0%): the `.odt`
+  reader and the equations in the native core for three ABIs and the
+  newer reader page (#37 has the parts). v0.3.0 shows its "cannot open"
+  page for `.odt` files, so their times are not compared.
 
 ## Round 0.3.0 (November 2026)
 
@@ -605,9 +640,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 - Round 0.4.0: steps 1 to 5 of the plan above are merged (see "Done in
   round 0.4.0"), the budgets job can compare two refs by hand (#38), and
   text stays on the page after a turn again (#42). The budgets job now
-  flips the order of the builds every round (#44). Step 6, "Source and
-  issues" opening this repository, is #43. Step 7, version 0.4.0, is
-  next.
+  flips the order of the builds every round (#44), and "Source and
+  issues" opens this repository (#43). Step 7: version 0.4.0 (#45), then
+  the tag, the release and the Play bundle run.
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on
   2026-12-03 (#34).

@@ -24,7 +24,7 @@ for 14 days. The APK is also attached to each
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md), and the
 notes of each release from 0.3.0 on are in [docs/releases/](docs/releases/).
-The current version is 0.3.0.
+The current version is 0.4.0.
 
 ## Checking a download
 
