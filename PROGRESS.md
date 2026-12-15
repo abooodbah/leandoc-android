@@ -734,10 +734,12 @@ the last port's budgets were main before and after that port, not 0.1.2.
 ## Known gaps
 
 - Against v0.3.0, small documents are drawn later on the emulator with
-  0.4.0: about 5 to 8% on the means of 18 starts of `styles.docx`, with
-  two of three medians over 10% (#45). The two versions are equal up to
-  the document message in two of the runs; the cause after that is not
-  found, and nothing was changed for it.
+  0.4.0: 2.7 to 7.8% on the means of 18 starts of `styles.docx` in four
+  runs, with two of the four medians over 10% (#45 and the release
+  commit's run 49659158754), and the 38 Word documents 0.6 to 11.0% more
+  in all. The two versions are equal up to the document message in three
+  of the runs; the cause after that is not found, and nothing was changed
+  for it.
 
 - Android draws Times New Roman in the phone's own serif font (Noto
   Serif), which is wider. The desktop's two-column test paper takes 5
