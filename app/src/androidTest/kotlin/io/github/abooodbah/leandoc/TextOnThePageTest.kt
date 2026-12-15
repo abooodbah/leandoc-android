@@ -162,7 +162,7 @@ class TextOnThePageTest {
     // 31% to 66%). The emulator's WebView 113 draws them in the room
     // measured. These tests make every row or paragraph 2 px taller once
     // the document is shown, as the newer WebView does, and take a zoom
-    // step, after which the app looks at the pages again.
+    // step, after which the reader looks at the pages again.
     @Test
     fun rowsTallerThanMeasuredStayOnTheirPages() = open(TABLES) { scenario ->
         drawTallerThanMeasured(scenario, "#docBody td { padding-bottom: 2px !important; }")
@@ -180,7 +180,7 @@ class TextOnThePageTest {
         val measured = Reader.js(scenario, MEASURED_HEIGHTS) as String
         drawTallerThanMeasured(scenario, "#docBody article p { padding-bottom: 2px !important; }")
         everyPageKeepsItsText(scenario, fitsTheWidth = false)
-        assertEquals("a section grew", true, Reader.js(scenario, "document.querySelector('[data-android-height]') !== null"))
+        assertEquals("a section grew", true, Reader.js(scenario, GROWN_BY_THE_READER))
         // The lines are as measured again; at 100% no section needs more room.
         Reader.js(scenario, "document.getElementById('$TALLER').remove()")
         while (Reader.zoom(scenario) != "100") {
@@ -189,7 +189,23 @@ class TextOnThePageTest {
             Reader.waitFor(scenario, "document.documentElement.dataset.zoom !== '$before' && " + ZOOM_SETTLED)
         }
         everyPageKeepsItsText(scenario, fitsTheWidth = false)
-        assertEquals("every section has the height the reader measured", measured, Reader.js(scenario, HEIGHTS))
+        assertEquals(
+            "every section has the height the reader measured; sections now: ${Reader.js(scenario, SECTIONS_NOW)}",
+            measured,
+            Reader.js(scenario, HEIGHTS),
+        )
+    }
+
+    // The reader keeps text on its pages itself since desktop 0.3.3, which
+    // took this fix from the app. The app no longer grows sections too: two
+    // copies each saved the height they found, which could be the other's
+    // grown height, and a section kept it at 100%.
+    @Test
+    fun onlyTheReaderGrowsASection() = open(PAPER) { scenario ->
+        drawTallerThanMeasured(scenario, "#docBody article p { padding-bottom: 2px !important; }")
+        everyPageKeepsItsText(scenario, fitsTheWidth = false)
+        assertEquals("a section grew", true, Reader.js(scenario, GROWN_BY_THE_READER))
+        assertEquals("the app grew none", false, Reader.js(scenario, "document.querySelector('[data-android-height]') !== null"))
     }
 
     @Test
@@ -289,10 +305,20 @@ class TextOnThePageTest {
         const val HEIGHTS = "JSON.stringify(Array.prototype.map.call(" +
             "document.querySelectorAll('#docBody .docx-wrapper > section.docx > article'), function (a) { return a.style.height; }))"
 
-        /** Each section's height as the reader measured it, before the app grew any. */
+        /** Each section's height as the reader measured it, before it grew any (reader.js keepTextOnPage). */
         const val MEASURED_HEIGHTS = "JSON.stringify(Array.prototype.map.call(" +
             "document.querySelectorAll('#docBody .docx-wrapper > section.docx > article'), " +
-            "function (a) { return a.getAttribute('data-android-height') || a.style.height; }))"
+            "function (a) { return a.__ldMeasuredHeight || a.style.height; }))"
+
+        /** True when the reader has grown a section to keep its text on the page. */
+        const val GROWN_BY_THE_READER = "Array.prototype.some.call(" +
+            "document.querySelectorAll('#docBody .docx-wrapper > section.docx > article'), " +
+            "function (a) { return '__ldMeasuredHeight' in a; })"
+
+        /** For a failure message: each section's height, what each copy saved, and the zoom. */
+        const val SECTIONS_NOW = "JSON.stringify({zoom: document.documentElement.dataset.zoom, sections: Array.prototype.map.call(" +
+            "document.querySelectorAll('#docBody .docx-wrapper > section.docx > article'), " +
+            "function (a) { return [a.style.height, a.__ldMeasuredHeight || null, a.getAttribute('data-android-height')]; })})"
 
         /** The id of the style that draws rows or lines taller than measured. */
         const val TALLER = "android-test-taller"
