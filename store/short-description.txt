@@ -1,1 +1,1 @@
-Read Word documents offline. Never runs macros. No network access at all.
+Read Word and OpenDocument files offline. Never runs macros. No network at all.
