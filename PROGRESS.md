@@ -2,6 +2,143 @@
 
 Updated with every merge. The next session starts here.
 
+## Round 0.4.0 (December 2026)
+
+The request: bring LeanDoc for Android in line with LeanDoc desktop 0.6.1,
+add the Simplified Chinese and Japanese interface with a Language choice,
+show the app's version in the settings sheet, open `.odt` files, and release
+0.4.0. The reader and core come from desktop tag v0.6.1 through
+`scripts/update-reader-assets.sh`, as in 0.3.0.
+
+### Desktop changes since Android 0.3.0
+
+Android 0.3.0 carries the reader and core from desktop tag v0.3.2 (commit
+a0e63d0, the first line of `third_party/reader-assets.sha256`). Desktop
+releases after it: 0.3.3 (2026-11-19), 0.4.0 (2026-11-25), 0.4.1
+(2026-11-28), 0.5.0 (2026-12-01), 0.6.0 (2026-12-07) and 0.6.1
+(2026-12-09). Between v0.3.2 and v0.6.1 the desktop changed `reader.js`,
+`fixups.js`, `fidelity.js`, `reader.css` and `reader.html`, added
+`assets/math.js`, changed `src/core/DocCore`, `Word` and `Xml`, added
+`src/core/Odt.cpp` and `Odt.h`, and added the core tests and fixtures for
+them (`features/equations.docx`, `kinds/opendocument.odt`,
+`security/odt-unsafe.odt`). docx-preview, JSZip, the fonts, miniz and
+pugixml are unchanged. The core's other new headers (`FirstRun.h`,
+`HostJson.h`, `InterfaceText.h`, `ReaderSettings.h`, `UpdateCheck.h`,
+`WindowFrame.h`) are for the desktop hosts; the core itself and its tests
+do not include them.
+
+| Desktop change | Release | On a phone | Plan |
+| --- | --- | --- | --- |
+| Nothing cut off the bottom of a page at zooms other than 100% (Android's `android-host.js` fix, taken into the desktop reader) | 0.3.3 | Yes, already | Confirm only: `TextOnThePageTest` passes with the new reader. The desktop reader now grows such pages itself; Android's copy stays |
+| Simplified Chinese and Japanese interface, following the system language (Traditional Chinese keeps English), and a Language choice in Settings (System, English, 简体中文, 日本語) saved with the settings | 0.4.0 | Yes | Own pull request; see the plan |
+| File dialogs, Windows error messages and macOS menus in the interface language | 0.4.0 | No | Skipped: desktop hosts only. Android has no such dialogs; the app's own text goes in Android resources |
+| A document whose pictures sit in a compatibility block opens with its pictures | 0.4.0 | Yes | Port; emulator test |
+| A paragraph set to keep its lines together that is taller than a page is split across pages | 0.4.0 | Yes | Port; emulator test |
+| Nonbreaking hyphens show as hyphens and keep the word together | 0.4.0 | Yes | Port (the desktop checks it in its unit tests of `fixups.js`) |
+| Page breaks much closer to Word in long documents: saved row starts, style chains, keep with next, section and column breaks, chart frames, exact row heights, tabs and other spacing | 0.4.1 | Yes | Port; emulator tests with the desktop's test documents |
+| In a document of more than 60 pages, a page that holds the text of several pages is split after the first screen | 0.4.1 | Yes | Port; emulator test; open time measured |
+| A document with a drawing whose graphic data is missing opens, without that drawing | 0.4.1 | Yes | Port; emulator test |
+| The version in Settings, as "LeanDoc X.Y.Z" | 0.5.0 | Yes | Comes with the reader: the app already sends its version. Emulator test at 320 dp |
+| An optional check for a new version, once a day, off by default | 0.5.0 | No | Skipped: the app has no network access and no `INTERNET` permission, and Google Play handles updates. The app does not offer the check, so the reader hides it |
+| A button that opens the Windows default apps page, and a first-run panel that asks about it and the update check | 0.5.0 | No | Skipped: Windows only, and the update check is skipped. Android's "Open with" choice belongs to the system |
+| Equations drawn as MathML in page and reading view, with their real height; Word's italics, limits and centring; copying an equation copies its characters | 0.5.0 | Yes | Port; `math.js` is served to the page; emulator tests at phone width and the fit zoom |
+| An equation in a tracked deletion is removed; an equation in a text box the page cannot draw no longer stops the document | 0.5.0 | Yes | Port (core and reader) |
+| The README, site, security and privacy texts describe the update check | 0.5.0 | No | Skipped: Android has no update check |
+| OpenDocument text (`.odt`) opens in the reading view; the core turns it into a Word package that is cleaned like a `.docx`; page view says it is for Word files | 0.6.0 | Yes | Port; then its own pull request for the `.odt` MIME type and extension in the intent filters and the file picker |
+| Settings link to "Source and issues" and "Other Lean apps", opened in the browser | 0.6.0 | Yes | Comes with the reader. The page hands links to the app, which opens them in another app, as links in a document. "Source and issues" goes to this repository instead of the desktop's; own small pull request |
+| A Linux AppImage | 0.6.0 | No | Skipped: Linux packaging |
+| macOS opens the window where it was left | 0.6.1 | No | Skipped: macOS only |
+| Store, winget, Scoop, Chocolatey, AUR and site changes of each release | 0.3.3 to 0.6.1 | No | Skipped: desktop packaging and site |
+
+### Known differences to check
+
+- `ReaderTest.theFidelityBarListsWhatIsNotShown` expects "equation" in the
+  fidelity bar of `not-displayed.docx`. The desktop's fixture changed in
+  0.5.0 (one equation there now holds a field, which the reader cannot
+  draw); the test is checked against the new `expected.json`.
+- Equations are MathML. Android System WebView draws MathML from version
+  109; the CI emulator has 113. On WebView 80 to 108 an equation shows its
+  characters in a row. Recorded as a known gap, not worked around.
+- The app's 64 MB limit: the desktop's Chinese and Japanese pages say
+  "256 MB" for the error code `too-large`, so the app's own size message
+  needs a code the page does not translate. Checked in the language pull
+  request.
+- The editor button: the app sends "Open in another app" and the desktop
+  reader reads "Open in X" as an editor called X, which in Chinese or
+  Japanese would give a sentence with "another app" in English inside it.
+  The page shows the app's label as sent. Checked in the language pull
+  request.
+
+### Plan
+
+Pull requests, in order. Each one updates this file when it merges. Every
+emulator number comes from the "Budgets on the emulator" job: release
+builds of main and the branch on one API 34 emulator (pixel_6 profile,
+SwiftShader, no GPU), taking turns.
+
+1. This plan.
+2. The budgets job also opens the `.odt` test files with their MIME type,
+   and gives the lowest and highest time beside the median for the
+   300-page document. Run on main against main first, for the noise.
+3. The reader and core from desktop v0.6.1 through
+   `scripts/update-reader-assets.sh`. The script also copies `math.js`,
+   `Odt.cpp` and `Odt.h`, the CMake files build `Odt.cpp`, and the app
+   serves `/math.js`. The script writes more of the desktop's reader test
+   documents into `fixtures/reader/`: a picture in a compatibility block,
+   a kept paragraph taller than a page, chart frames, a column break, saved
+   row starts and a document of more than 60 pages. Failing emulator tests
+   first, at phone width and the fit zoom: those documents, every equation
+   of `features/equations.docx` drawn as MathML with nothing cut off, the
+   `.odt` files in the reading view, the version in the settings sheet at
+   320 dp with no update check, and the 300-page document. Then the port.
+   Open time for main and the branch with the 300-page document and the
+   fixtures in the pull request, several runs, median and range. Over 10%
+   slower needs a reason and a fix where reasonable.
+4. `.odt` files in "Open with": the MIME type
+   `application/vnd.oasis.opendocument.text` in the VIEW and SEND filters,
+   `.odt` in the filter that matches by name, and the file picker. Failing
+   tests first: the manifest test, and emulator tests that ask Android
+   which apps open an `.odt` and open the desktop's `.odt` files through
+   `ACTION_VIEW` with a `content://` URI.
+5. The Simplified Chinese and Japanese interface from desktop 0.4.0: the
+   app's own text moves to `values/strings.xml`; `values-zh-rCN` (Android
+   also uses it for zh-SG, zh-Hans and zh) and `values-ja` take the
+   desktop's words where the desktop has the same sentence; every other
+   string stays English and is listed in the pull request. The app sends
+   the page its language setting and the language Android picked for it
+   (`reader.html?lang=` for the first paint), saves the page's choice as
+   `language` beside the theme, and keeps following the phone when 0.3.0
+   settings have none: an English phone sees no change. `android-host.js`
+   labels its sheets with the desktop's strings. Emulator tests in Chinese
+   and Japanese: the settings sheet and the main screen fit at 320 dp with
+   no text cut off; the choice is saved and used from the first paint;
+   per-app languages on Android 13 and later.
+6. "Source and issues" in the settings sheet opens this repository.
+7. Version 0.4.0 (code 6): `CHANGELOG.md`, `README.md`, fastlane
+   `changelogs/6.txt`, release notes in `docs/releases/v0.4.0.md`. Then
+   the annotated tag v0.4.0 on the merge, the "Release files" workflow for
+   it (APK, bundle, a `.sha256` for each, the notes), and the "Play bundle"
+   workflow, if this session may push tags.
+8. After the release: the README, the site and the screenshots up to date
+   with 0.4.0, as #34 did for 0.3.0. The screenshots job runs only for
+   branches that start with `store`; it is changed to also run for this
+   session's branch names.
+9. The Play description in `fastlane/metadata/android/en-US/` and its copy
+   in `store/` for the new features. The Play listing itself is the
+   maintainer's.
+
+### Done in round 0.4.0
+
+- #35: this plan.
+- #36: the budgets job also opens the `.odt` test files with their MIME
+  type and sums them apart from the Word files, and opens the 300-page
+  document five times per build with the lowest and highest time. Main
+  against main with the new script (run 49530267950): the sum over the
+  30 Word documents differed by 1.3% (56,039 against 55,322 ms), the
+  300-page document's median of 5 by 1.4% (3,511 against 3,461 ms), and
+  single documents by up to 40% (tables.docx). Compare sums, not single
+  documents.
+
 ## Round 0.3.0 (November 2026)
 
 The request: bring LeanDoc for Android in line with LeanDoc desktop 0.3.2,
@@ -309,18 +446,19 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## In progress
 
-- Round 0.3.0: merged up to the version bump (#33). The tag v0.3.0, the
-  GitHub release (its notes are the 0.3.0 entry of `CHANGELOG.md`) with the
-  "Release files" workflow, which now also attests the APK and bundle, and
-  the "Play bundle" workflow are run from the maintainer's PC: this
-  session cannot push tags.
+- Round 0.4.0: steps 1 and 2 of the plan above are merged (see "Done in
+  round 0.4.0"). Step 3, the reader and core from desktop v0.6.1, is in
+  review (#37).
+- Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
+  the maintainer's PC. The README, site and screenshots followed on
+  2026-12-03 (#34).
 - Round 0.2.0 is done: v0.2.0 was released on 2026-11-06 from the
   maintainer's PC.
 
 ## Remaining
 
-- Tag v0.3.0, publish the release and run "Release files" and "Play
-  bundle" for it; then check one download with `gh attestation verify`.
+- Round 0.4.0, steps 3 to 9 of its plan.
+- Check one 0.3.0 download with `gh attestation verify`.
 - The phone test below, on real hardware, now with the two-column paper:
   check that its floating table and figure, its columns and its last lines
   are all on the page at the fit zoom.
