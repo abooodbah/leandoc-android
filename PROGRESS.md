@@ -127,6 +127,18 @@ SwiftShader, no GPU), taking turns.
    in `store/` for the new features. The Play listing itself is the
    maintainer's.
 
+### Done in round 0.4.0
+
+- #35: this plan.
+- #36: the budgets job also opens the `.odt` test files with their MIME
+  type and sums them apart from the Word files, and opens the 300-page
+  document five times per build with the lowest and highest time. Main
+  against main with the new script (run 49530267950): the sum over the
+  30 Word documents differed by 1.3% (56,039 against 55,322 ms), the
+  300-page document's median of 5 by 1.4% (3,511 against 3,461 ms), and
+  single documents by up to 40% (tables.docx). Compare sums, not single
+  documents.
+
 ## Round 0.3.0 (November 2026)
 
 The request: bring LeanDoc for Android in line with LeanDoc desktop 0.3.2,
@@ -434,7 +446,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## In progress
 
-- Round 0.4.0: the plan above. Step 1 (this plan) is in review.
+- Round 0.4.0: steps 1 and 2 of the plan above are merged (see "Done in
+  round 0.4.0"). Step 3, the reader and core from desktop v0.6.1, is in
+  review (#37).
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on
   2026-12-03 (#34).
@@ -443,7 +457,7 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## Remaining
 
-- Round 0.4.0, steps 2 to 9 of its plan.
+- Round 0.4.0, steps 3 to 9 of its plan.
 - Check one 0.3.0 download with `gh attestation verify`.
 - The phone test below, on real hardware, now with the two-column paper:
   check that its floating table and figure, its columns and its last lines

@@ -24,6 +24,9 @@ DRAWN_WHAT=document
 LARGE=features/long-300-pages.docx
 LARGE_NAME="long-300-pages.docx"
 LARGE_TYPE=application/vnd.openxmlformats-officedocument.wordprocessingml.document
+# Cold starts of the large document per build.
+LARGE_RUNS=${LARGE_RUNS:-5}
+ODT_TYPE=application/vnd.oasis.opendocument.text
 # A valid 24 MB document with two photo-sized pictures, made by the test APK's
 # fixture provider.
 BIG=large-photos.docx
@@ -92,6 +95,14 @@ median() {
 
 minus() {
   if [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]]; then echo $(($1 - $2)); else echo NA; fi
+}
+
+# "LOW to HIGH" of the numbers on standard input, or NA.
+range() {
+  local values
+  values=$(grep -E '^[0-9]+$' | sort -n || true)
+  if [ -z "$values" ]; then echo NA; return; fi
+  echo "$(head -n 1 <<<"$values") to $(tail -n 1 <<<"$values")"
 }
 
 # The change from $1 to $2 in percent, as "+4.2%", or NA.
@@ -231,7 +242,7 @@ done
 declare -A APP_PSS=() RENDERER_PSS=() TOTAL_PSS=() LARGE_DRAWN=() INDEXED=() JANK=() FRAMES=() P90=()
 for label in "${LABELS[@]}"; do
   install "$label"
-  for run in 1 2 3; do
+  for run in $(seq 1 "$LARGE_RUNS"); do
     open_document "$LARGE" "$LARGE_TYPE" >/dev/null
     drawn=$(fully_drawn 90)
     indexed=NA
@@ -274,16 +285,36 @@ done
 
 # Opening each test document from a cold start, for every build in turn:
 # the feature fixtures, the desktop's reader test documents (two columns,
-# floating boxes, wide tables, contents), the Strict OOXML file and the
-# store document. "Drawn" is the app's reportFullyDrawn time; "render" is
-# the reader's own time from the document message to the drawn pages, and
-# it also gives the page count. OPEN_DOCUMENTS=no leaves this out.
+# floating boxes, wide tables, contents), the Strict OOXML file, the store
+# document and the OpenDocument text files. "Drawn" is the app's
+# reportFullyDrawn time; "render" is the reader's own time from the
+# document message to the drawn pages, and it also gives the page count.
+# The .odt files are summed apart from the Word files: a build whose core
+# does not convert them shows a page that says so instead, which is less
+# work. OPEN_DOCUMENTS=no leaves this out.
 OPEN_ROUNDS=${OPEN_ROUNDS:-3}
 FIXTURE_DIR=${FIXTURE_DIR:-app/src/androidTest/assets/fixtures}
 declare -a OPEN_DOCS=()
 if [ "${OPEN_DOCUMENTS:-yes}" = yes ] && [ -d "$FIXTURE_DIR" ]; then
-  mapfile -t OPEN_DOCS < <(cd "$FIXTURE_DIR" && ls features/*.docx reader/*.docx kinds/strict.docx store/*.docx 2>/dev/null | LC_ALL=C sort)
+  mapfile -t OPEN_DOCS < <(cd "$FIXTURE_DIR" && {
+    ls features/*.docx reader/*.docx kinds/strict.docx store/*.docx 2>/dev/null | LC_ALL=C sort
+    ls kinds/*.odt 2>/dev/null | LC_ALL=C sort
+  })
 fi
+
+type_of() {
+  case "$1" in
+    *.odt) echo "$ODT_TYPE" ;;
+    *) echo "$SMALL_TYPE" ;;
+  esac
+}
+
+group_of() {
+  case "$1" in
+    *.odt) echo odt ;;
+    *) echo word ;;
+  esac
+}
 
 # "PAGES MS" from the reader's "rendered" line, or "NA NA".
 rendered_line() {
@@ -300,7 +331,7 @@ if [ "${#OPEN_DOCS[@]}" -gt 0 ]; then
       open_document "$SMALL" "$SMALL_TYPE" >/dev/null # Warm-up after install.
       fully_drawn 10 >/dev/null
       for doc in "${OPEN_DOCS[@]}"; do
-        open_document "$doc" "$SMALL_TYPE" >/dev/null
+        open_document "$doc" "$(type_of "$doc")" >/dev/null
         drawn=$(fully_drawn 60)
         read -r pages render < <(rendered_line)
         OPEN_DRAWN["$label|$doc"]+="$drawn"$'\n'
@@ -460,8 +491,11 @@ row() {
   row "**First frame minus the empty app** (ms)" "${first_net[@]}"
   row "Cold start to $DRAWN_WHAT drawn, $SMALL_NAME (ms, median of $STARTS)" "${drawn[@]}"
   row "**Drawn minus the empty app's first frame** (ms)" "${drawn_net[@]}"
-  row "$LARGE_NAME drawn after a cold start (ms, median of 3)" "${large[@]}"
-  if [ "$MEASURE_INDEXING" = yes ]; then row "Indexing all rows of $LARGE_NAME (ms, median of 3)" "${indexed[@]}"; fi
+  row "$LARGE_NAME drawn after a cold start (ms, median of $LARGE_RUNS)" "${large[@]}"
+  large_range=()
+  for label in "${LABELS[@]}"; do large_range+=("$(range <<<"${LARGE_DRAWN[$label]}")"); done
+  row "$LARGE_NAME drawn, lowest to highest (ms)" "${large_range[@]}"
+  if [ "$MEASURE_INDEXING" = yes ]; then row "Indexing all rows of $LARGE_NAME (ms, median of $LARGE_RUNS)" "${indexed[@]}"; fi
   small_app=(); small_renderer=(); small_total=()
   for label in "${LABELS[@]}"; do
     small_app+=("${SMALL_APP[$label]:-NA}")
@@ -473,10 +507,10 @@ row() {
   else
     row "App process PSS after $SMALL_NAME (KB)" "${small_app[@]}"
   fi
-  row "App process PSS after $LARGE_NAME (KB, median of 3)" "${app[@]}"
+  row "App process PSS after $LARGE_NAME (KB, median of $LARGE_RUNS)" "${app[@]}"
   if [ "$WEBVIEW" = yes ]; then
-    row "WebView renderer PSS after $LARGE_NAME (KB, median of 3)" "${renderer[@]}"
-    row "**Total PSS, app and renderer** (KB, median of 3)" "${total[@]}"
+    row "WebView renderer PSS after $LARGE_NAME (KB, median of $LARGE_RUNS)" "${renderer[@]}"
+    row "**Total PSS, app and renderer** (KB, median of $LARGE_RUNS)" "${total[@]}"
   fi
   big_app=(); big_java=(); big_total=(); big_drawn=()
   zoom=(); theme=(); find=(); find_max=(); view=(); resize=(); night=()
@@ -529,29 +563,38 @@ row() {
     for _ in "${LABELS[@]}"; do printf ' ---: | ---: | ---: |'; done
     if [ "${#LABELS[@]}" -gt 1 ]; then printf ' ---: |'; fi
     printf '\n'
-    declare -A SUM_DRAWN=() SUM_RENDER=()
+    declare -A SUM_DRAWN=() SUM_RENDER=() GROUP_SIZE=()
     for doc in "${OPEN_DOCS[@]}"; do
+      group=$(group_of "$doc")
+      GROUP_SIZE[$group]=$(( ${GROUP_SIZE[$group]:-0} + 1 ))
       printf '| %s |' "$doc"
       drawn_values=()
       for label in "${LABELS[@]}"; do
         d=$(median <<<"${OPEN_DRAWN[$label|$doc]:-}")
         r=$(median <<<"${OPEN_RENDER[$label|$doc]:-}")
         drawn_values+=("$d")
-        SUM_DRAWN[$label]=$(plus "${SUM_DRAWN[$label]:-0}" "$d")
-        SUM_RENDER[$label]=$(plus "${SUM_RENDER[$label]:-0}" "$r")
+        SUM_DRAWN[$group|$label]=$(plus "${SUM_DRAWN[$group|$label]:-0}" "$d")
+        SUM_RENDER[$group|$label]=$(plus "${SUM_RENDER[$group|$label]:-0}" "$r")
         printf ' %s | %s | %s |' "${OPEN_PAGES[$label|$doc]:-NA}" "$d" "$r"
       done
       if [ "${#LABELS[@]}" -gt 1 ]; then printf ' %s |' "$(percent "${drawn_values[0]}" "${drawn_values[-1]}")"; fi
       printf '\n'
     done
-    printf '| **All %s documents** |' "${#OPEN_DOCS[@]}"
-    sums=()
-    for label in "${LABELS[@]}"; do
-      sums+=("${SUM_DRAWN[$label]}")
-      printf ' | **%s** | **%s** |' "${SUM_DRAWN[$label]}" "${SUM_RENDER[$label]}"
+    for group in word odt; do
+      [ -n "${GROUP_SIZE[$group]:-}" ] || continue
+      if [ "$group" = word ]; then
+        printf '| **All %s Word documents** |' "${GROUP_SIZE[$group]}"
+      else
+        printf '| **All %s OpenDocument files** |' "${GROUP_SIZE[$group]}"
+      fi
+      sums=()
+      for label in "${LABELS[@]}"; do
+        sums+=("${SUM_DRAWN[$group|$label]}")
+        printf ' | **%s** | **%s** |' "${SUM_DRAWN[$group|$label]}" "${SUM_RENDER[$group|$label]}"
+      done
+      if [ "${#LABELS[@]}" -gt 1 ]; then printf ' **%s** |' "$(percent "${sums[0]}" "${sums[-1]}")"; fi
+      printf '\n'
     done
-    if [ "${#LABELS[@]}" -gt 1 ]; then printf ' **%s** |' "$(percent "${sums[0]}" "${sums[-1]}")"; fi
-    printf '\n'
   fi
   echo
   echo "Empty app on the same emulator: $EMPTY_FIRST ms to first frame (median of $STARTS)."
