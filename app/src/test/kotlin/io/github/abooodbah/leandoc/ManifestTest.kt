@@ -49,7 +49,29 @@ class ManifestTest {
         assertTrue("legacy .doc is not claimed", "application/msword" !in types)
     }
 
+    // Desktop 0.6.0 reads OpenDocument text. Files, Gmail and Drive send an
+    // .odt with its MIME type; some apps send it as generic binary or ZIP
+    // data, matched by name, and some share it.
+    @Test
+    fun opensOpenDocumentTextFromOtherApps() {
+        val filters = elements("intent-filter")
+        fun actions(filter: Element) = filter.children("action").map { it.attr("name") }
+        fun data(filter: Element, name: String) = filter.children("data").map { it.attr(name) }.filter { it.isNotEmpty() }
+        val view = filters.filter { "android.intent.action.VIEW" in actions(it) }
+        assertTrue("a VIEW filter takes $ODT_TYPE", view.any { ODT_TYPE in data(it, "mimeType") && "content" in data(it, "scheme") })
+        val byName = view.filter { "application/octet-stream" in data(it, "mimeType") }
+        assertEquals("one VIEW filter matches generic data by name", 1, byName.size)
+        val patterns = data(byName.single(), "pathPattern")
+        for (pattern in listOf(".*\\\\.odt", ".*\\\\..*\\\\.odt", ".*\\\\..*\\\\..*\\\\.odt")) {
+            assertTrue("$pattern in $patterns", pattern in patterns)
+        }
+        val send = filters.filter { "android.intent.action.SEND" in actions(it) }
+        assertTrue("a SEND filter takes $ODT_TYPE", send.any { ODT_TYPE in data(it, "mimeType") })
+    }
+
     companion object {
+        const val ODT_TYPE = "application/vnd.oasis.opendocument.text"
+
         val WORD_TYPES = listOf(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.template",

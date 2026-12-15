@@ -33,7 +33,8 @@
 
             <!-- Word documents from file managers, mail and browsers: .docx,
                  .dotx, .docm and .dotm. Macros in .docm and .dotm files are
-                 never run; the core removes them before the page sees the file. -->
+                 never run; the core removes them before the page sees the file.
+                 Also OpenDocument text (.odt), shown in the reading view. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -43,11 +44,13 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.template" />
                 <data android:mimeType="application/vnd.ms-word.document.macroenabled.12" />
                 <data android:mimeType="application/vnd.ms-word.template.macroenabled.12" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
             </intent-filter>
 
-            <!-- Some apps send Word files as generic binary or ZIP data. Match
-                 those by name only. Each pattern allows a different number of
-                 dots before the extension, because pathPattern is not greedy. -->
+            <!-- Some apps send Word and .odt files as generic binary or ZIP
+                 data. Match those by name only. Each pattern allows a different
+                 number of dots before the extension, because pathPattern is not
+                 greedy. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -68,6 +71,9 @@
                 <data android:pathPattern=".*\\.dotm" />
                 <data android:pathPattern=".*\\..*\\.dotm" />
                 <data android:pathPattern=".*\\..*\\..*\\.dotm" />
+                <data android:pathPattern=".*\\.odt" />
+                <data android:pathPattern=".*\\..*\\.odt" />
+                <data android:pathPattern=".*\\..*\\..*\\.odt" />
             </intent-filter>
 
             <intent-filter>
@@ -77,6 +83,7 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.template" />
                 <data android:mimeType="application/vnd.ms-word.document.macroenabled.12" />
                 <data android:mimeType="application/vnd.ms-word.template.macroenabled.12" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
             </intent-filter>
         </activity>
     </application>

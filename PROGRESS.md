@@ -159,26 +159,46 @@ SwiftShader, no GPU), taking turns.
   bottom of a page when zooming, is in the new reader itself
   (`keepTextOnPage`). With Android's copy in `android-host.js` also in
   place, three of its six mutations no longer failed a test (run
-  49540750740), and in one CI run of four a section kept a grown height
+  49540750740), and in one of five CI runs a section kept a grown height
   at 100% (1,082 against 866 px, run 49545315058): each copy saved the
   height it found, which could be the other's grown height. Android's copy
   is removed; `TextOnThePageTest` checks the reader's copy, and
-  `mutations/text-on-page.json` breaks the reader's lines.
-  The settings sheet's "Source
-  and issues" and "Other Lean apps" links go to another app through a
-  VIEW intent and never load in the WebView (`ReaderTest`); the app still
-  requests no permissions. 25 emulator tests failed before the port (run
-  49532191608) and pass after it.
-  Budgets, run 49539339773 (API 34 emulator, main against the branch):
-  release APK 1,568,933 against 1,876,192 bytes (+307,259, +19.6%; about
-  100 KB more native code per ABI for the `.odt` reader and equations, and
-  48 KB more compressed reader files); styles.docx drawn, median of 9,
-  1,585 against 1,622 ms (+2.3%); the 300-page document, median of 5,
-  3,434 against 3,561 ms (+3.7%), total PSS after it 155,845 against
-  160,140 KB (+2.8%); the sum over the 38 Word documents 66,963 against
-  69,155 ms (+3.3%). An earlier run with the old script (49532737489) had
-  styles.docx drawn 10.7% slower (1,650 against 1,826 ms); this run did
-  not repeat it, and the noise of one document is up to 40% (#36).
+  `mutations/text-on-page.json` breaks the reader's lines (5 of 6 caught,
+  run 49549906280; the sixth stops looking at a page as it comes on
+  screen, which the reader also does on each scroll).
+  The settings sheet's "Source and issues" and "Other Lean apps" links go
+  to another app through a VIEW intent and never load in the WebView
+  (`ReaderTest`); the app still requests no permissions. The maintainer
+  chose to keep both links. 25 emulator
+  tests failed before the port (run 49532191608) and pass after it.
+  Budgets on the merged head, run 49549854383 (API 34 emulator, main
+  against the branch): release APK 1,568,933 against 1,874,752 bytes
+  (+305,819, +19.5%; about 100 KB more native code per ABI for the `.odt`
+  reader and equations, and 48 KB more compressed reader files); bundle
+  1,507,013 against 1,847,080 bytes; styles.docx drawn, median of 9,
+  1,761 against 1,569 ms; the 300-page document, median of 5, 3,411
+  against 3,339 ms, total PSS after it 156,119 against 157,403 KB; the sum
+  over the 38 Word documents 67,101 against 67,645 ms (+0.8%). Over the
+  four runs of the branch, styles.docx moved between -10.9% and +8.2%,
+  the 300-page document between -2.1% and +3.7%, and the sum between
+  -0.4% and +6.6% (runs 49539339773, 49544011114, 49545315058,
+  49549854383). An earlier run with the old script (49532737489) had
+  styles.docx drawn 10.7% slower; no run since repeated it.
+- #39: `.odt` files in "Open with". The VIEW and SEND filters take
+  `application/vnd.oasis.opendocument.text`, the filter for generic binary
+  or ZIP data matches `.odt` names, and the Open button's picker offers
+  `.odt` files. On the emulator Android offers LeanDoc for an `.odt` sent
+  with its type, as generic data or shared, and each opens in the reading
+  view (`OpenWithTest`). The 8 JVM manifest mutations (3 new) and 4 new
+  emulator mutations each fail a test (run 49555309578). Budgets, run
+  49555270096 (main against the branch, on a slower runner than #37's):
+  release APK 1,874,752 against 1,874,844 bytes; styles.docx drawn 1,965
+  against 2,231 ms; the 300-page document 4,244 against 4,564 ms, total
+  PSS after it 158,353 against 163,795 KB; the sum over the 38 Word
+  documents 89,254 against 92,120 ms (+3.2%), over the two `.odt` files
+  6,299 against 4,844 ms. The branch changes the manifest and the
+  picker's types only; what draws a page is the same as main's, and
+  single documents moved from -39.7% to +100.1% in this run.
 
 ## Round 0.3.0 (November 2026)
 
@@ -487,9 +507,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## In progress
 
-- Round 0.4.0: steps 1 to 3 of the plan above are merged (see "Done in
+- Round 0.4.0: steps 1 to 4 of the plan above are merged (see "Done in
   round 0.4.0"), and the budgets job can compare two refs by hand (#38).
-  Step 4, `.odt` files in "Open with", is next.
+  Step 5, the Chinese and Japanese interface, is next.
 - Round 0.3.0 is done: v0.3.0 was tagged and released on 2026-11-18 from
   the maintainer's PC. The README, site and screenshots followed on
   2026-12-03 (#34).
@@ -498,7 +518,7 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## Remaining
 
-- Round 0.4.0, steps 4 to 9 of its plan.
+- Round 0.4.0, steps 5 to 9 of its plan.
 - The mutation lists: bring two stale entries of `phone.json` and
   `reader.json` up to date.
 - Check one 0.3.0 download with `gh attestation verify`.
