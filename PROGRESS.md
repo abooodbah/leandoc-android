@@ -29,7 +29,7 @@ do not include them.
 
 | Desktop change | Release | On a phone | Plan |
 | --- | --- | --- | --- |
-| Nothing cut off the bottom of a page at zooms other than 100% (Android's `android-host.js` fix, taken into the desktop reader) | 0.3.3 | Yes, already | Confirm only: `TextOnThePageTest` passes with the new reader. The desktop reader now grows such pages itself; Android's copy stays |
+| Nothing cut off the bottom of a page at zooms other than 100% (Android's `android-host.js` fix, taken into the desktop reader) | 0.3.3 | Yes, already | Confirm only: `TextOnThePageTest` passes with the new reader. The desktop reader now grows such pages itself. Android's copy was planned to stay; #37 removed it, because the two copies together left a section at a grown height at 100% |
 | Simplified Chinese and Japanese interface, following the system language (Traditional Chinese keeps English), and a Language choice in Settings (System, English, 简体中文, 日本語) saved with the settings | 0.4.0 | Yes | Own pull request; see the plan |
 | File dialogs, Windows error messages and macOS menus in the interface language | 0.4.0 | No | Skipped: desktop hosts only. Android has no such dialogs; the app's own text goes in Android resources |
 | A document whose pictures sit in a compatibility block opens with its pictures | 0.4.0 | Yes | Port; emulator test |
@@ -156,11 +156,14 @@ SwiftShader, no GPU), taking turns.
   the version in the settings sheet with no update check, and `.odt`
   files in the reading view. The desktop's test files and core tests
   came with it. Desktop 0.3.3, Android's own fix for text cut off at the
-  bottom of a page when zooming, is still in place: `TextOnThePageTest`
-  passes. Three of the six mutations of Android's copy in
-  `mutations/text-on-page.json` no longer fail a test (run 49540750740),
-  likely because the desktop reader now does the same itself
-  (`keepTextOnPage`); a later pull request breaks both copies together.
+  bottom of a page when zooming, is in the new reader itself
+  (`keepTextOnPage`). With Android's copy in `android-host.js` also in
+  place, three of its six mutations no longer failed a test (run
+  49540750740), and in one CI run of four a section kept a grown height
+  at 100% (1,082 against 866 px, run 49545315058): each copy saved the
+  height it found, which could be the other's grown height. Android's copy
+  is removed; `TextOnThePageTest` checks the reader's copy, and
+  `mutations/text-on-page.json` breaks the reader's lines.
   The settings sheet's "Source
   and issues" and "Other Lean apps" links go to another app through a
   VIEW intent and never load in the WebView (`ReaderTest`); the app still
@@ -496,9 +499,8 @@ Desktop features from 0.1.4 that the app lacks, and why:
 ## Remaining
 
 - Round 0.4.0, steps 4 to 9 of its plan.
-- The mutation lists: break both copies of the text-on-page fix together
-  (#37), and bring two stale entries of `phone.json` and `reader.json`
-  up to date.
+- The mutation lists: bring two stale entries of `phone.json` and
+  `reader.json` up to date.
 - Check one 0.3.0 download with `gh attestation verify`.
 - The phone test below, on real hardware, now with the two-column paper:
   check that its floating table and figure, its columns and its last lines
