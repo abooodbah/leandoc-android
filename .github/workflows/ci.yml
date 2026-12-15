@@ -29,6 +29,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
 
+      - name: Check that the budgets script alternates the builds
+        run: bash scripts/test-measure.sh
+
       - name: Install JDK 17
         uses: actions/setup-java@v5
         with:

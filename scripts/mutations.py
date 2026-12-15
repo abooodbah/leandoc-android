@@ -5,10 +5,11 @@ that should notice, records the first failing test, and restores the file.
     python3 scripts/mutations.py mutations/reader.json device   # needs an emulator
 
 Each entry names a file, an exact text to replace (it must occur once), the
-replacement, and which suite should catch it ("jvm" or "device"). A device
-entry may name "tests", a comma-separated list of test classes, to run only
-those instead of the whole instrumented suite. The result is a Markdown
-table on standard output."""
+replacement, and which suite should catch it: "jvm", "device", or "script",
+a shell test named by the entry ("script": "scripts/test-measure.sh") whose
+failures are its "FAIL: " lines. A device entry may name "tests", a
+comma-separated list of test classes, to run only those instead of the whole
+instrumented suite. The result is a Markdown table on standard output."""
 
 import json
 import pathlib
@@ -23,6 +24,16 @@ SUITES = {
     "device": (["./gradlew", "--no-daemon", "-q", ":app:connectedDebugAndroidTest"],
                "app/build/outputs/androidTest-results/connected"),
 }
+
+
+def script_failures(script):
+    """Runs a shell test; its failed checks, or its exit status."""
+    run = subprocess.run(["bash", script], cwd=ROOT, capture_output=True, text=True)
+    name = pathlib.Path(script).name
+    failed = [f"{name}: {line[6:]}" for line in (run.stdout + run.stderr).splitlines() if line.startswith("FAIL: ")]
+    if not failed and run.returncode != 0:
+        failed = [f"({name} exited with {run.returncode})"]
+    return failed
 
 
 def failures(results):
@@ -49,6 +60,15 @@ def main():
         original = path.read_text()
         if original.count(entry["old"]) != 1:
             print(f"| {entry['name']} | {entry['file']} | pattern not found once | - |", flush=True)
+            continue
+        if wanted == "script":
+            path.write_text(original.replace(entry["old"], entry["new"]))
+            try:
+                failed = script_failures(entry["script"])
+            finally:
+                path.write_text(original)
+            first = failed[0] if failed else "NOT CAUGHT"
+            print(f"| {entry['name']} | `{entry['file'].split('/')[-1]}` | {first} | {len(failed)} |", flush=True)
             continue
         command, results = SUITES[wanted]
         if wanted == "device" and entry.get("tests"):
