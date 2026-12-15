@@ -1,0 +1,51 @@
+[
+  {
+    "name": "Measure pull requests only",
+    "suite": "jvm",
+    "file": ".github/workflows/ci.yml",
+    "old": "    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.base != '')\n",
+    "new": "    if: github.event_name == 'pull_request'\n"
+  },
+  {
+    "name": "Make the base a required input",
+    "suite": "jvm",
+    "file": ".github/workflows/ci.yml",
+    "old": "        required: false\n",
+    "new": "        required: true\n"
+  },
+  {
+    "name": "Paste the base into the script",
+    "suite": "jvm",
+    "file": ".github/workflows/ci.yml",
+    "old": "          git worktree add ../base \"$BASE\"\n",
+    "new": "          git worktree add ../base \"${{ inputs.base }}\"\n"
+  },
+  {
+    "name": "Build the base from the pull request's branch only",
+    "suite": "jvm",
+    "file": ".github/workflows/ci.yml",
+    "old": "          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base }}\n",
+    "new": "          BASE: origin/${{ github.base_ref }}\n"
+  },
+  {
+    "name": "Build no bundle for the base",
+    "suite": "jvm",
+    "file": ".github/workflows/ci.yml",
+    "old": "assembleRelease bundleRelease); then",
+    "new": "assembleRelease); then"
+  },
+  {
+    "name": "Build no bundle for the branch",
+    "suite": "jvm",
+    "file": ".github/workflows/ci.yml",
+    "old": ":app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest",
+    "new": ":app:assembleRelease :app:assembleDebugAndroidTest"
+  },
+  {
+    "name": "Leave the bundle sizes out of the summary",
+    "suite": "jvm",
+    "file": ".github/workflows/ci.yml",
+    "old": "            echo \"| AAB (bytes) | $(stat -c %s measure/base.aab 2>/dev/null || echo NA) | $(stat -c %s measure/branch.aab 2>/dev/null || echo NA) |\"\n",
+    "new": ""
+  }
+]
