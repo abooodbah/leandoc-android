@@ -468,6 +468,30 @@ SwiftShader, no GPU), taking turns.
   tests, 0 failed, 136 skipped).
 - #49: "Release 0.4.0 from a PC" checks out #48's merge commit by its
   hash.
+- #50: two more readings of the #48 runs, from the logs already there.
+  How often the long frame comes after "rendered" (starts of 30,
+  v0.3.0 / 0.4.0): 15 / 17 (run 49672740844), 15 / 19 (run
+  49678596565) and 20 / 20 (run 49678593750). The four runs of 18 have
+  only medians; "rendered" to drawn there was 108 / 270, 157 / 192, 158
+  / 286 and 174 / 210 ms. Two builds that do the same work until drawn
+  (run 49672744458) had 13 / 19, so one run says little. But 0.4.0 had
+  at least as many such starts in the three runs that count them, and
+  the longer median in the four that do not, so it likely gets that
+  frame after "rendered" more often. The cause is not found. Within each
+  group the two versions take the same time (#48).
+  The reader's own render time per document, in the seven runs against
+  v0.3.0 (median of 4 opens each), went up in all seven for
+  `reader/saved-rows.docx` (+3 to +74 ms, median +52 on 200 ms; 3 pages
+  in 0.3.0, 4 in 0.4.0),
+  `reader/wide-tables.docx` (+2 to +154 ms, median +25 on 252 ms) and
+  `reader/tall-equation.docx` (+1 to +226 ms, median +14 on 107 ms; its
+  equation is drawn now). On the two builds that do the same work these
+  moved -29, +44 and -56 ms. `reader/two-column-floats.docx` (median
+  +323 on 476 ms, but -357 and -380 in two runs) and
+  `reader/long-document.docx` (median +219 on 756 ms, +350 on the same
+  work) move too much from run to run to say. That is the desktop
+  reader's own work on those documents; `styles.docx` itself rendered
+  in 54 to 90 ms with 0.4.0 against 61 to 100 ms with 0.3.0.
 
 ## Round 0.3.0 (November 2026)
 
@@ -858,11 +882,14 @@ the last port's budgets were main before and after that port, not 0.1.2.
 
 - On the emulator, a start of `styles.docx` with either version is drawn
   about 250 ms later when the WebView draws a long frame after the page
-  has reported its pages (#48), and runs differ in how many starts do
-  that. Two of seven runs against v0.3.0 had 0.4.0's median over 10%
-  later; the three runs of 30 starts per version had it 0.2 to 3.0%
-  later. Both versions also have a pause of about 0.5 s early in each
-  start whose cause is not found.
+  has reported its pages (#48). 0.4.0 likely gets that frame more often:
+  it had at least as many such starts in the three runs that count
+  them, and a longer median from "rendered" to drawn in the other four
+  (#50); why is not found. Two of seven runs
+  against v0.3.0 had 0.4.0's median over 10% later; the three runs of
+  30 starts per version had it 0.2 to 3.0% later. Both versions also
+  have a pause of about 0.5 s early in each start whose cause is not
+  found.
 
 - Android draws Times New Roman in the phone's own serif font (Noto
   Serif), which is wider. The desktop's two-column test paper takes 5
