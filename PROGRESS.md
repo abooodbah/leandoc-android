@@ -461,7 +461,12 @@ SwiftShader, no GPU), taking turns.
   budgets jobs passed.
 
   The release notes and CHANGELOG.md say this in place of "not traced to
-  a cause". The commit to tag is now #48's merge commit.
+  a cause". The commit to tag is now #48's merge commit,
+  b43656a137c78c38978fdba57329e5751b9f5eaf (run 49684935101 green: JVM
+  unit tests 47; API 34 142 tests, 0 failed, 1 skipped; API 26 142
+  tests, 0 failed, 136 skipped).
+- #49: "Release 0.4.0 from a PC" checks out #48's merge commit by its
+  hash.
 
 ## Round 0.3.0 (November 2026)
 
@@ -793,9 +798,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## Remaining
 
-- Round 0.4.0: the tag v0.4.0 on #48's merge commit, the GitHub release
-  and the Play bundle run, from the maintainer's PC (below); then merge
-  #46.
+- Round 0.4.0: the tag v0.4.0 on #48's merge commit (b43656a), the
+  GitHub release and the Play bundle run, from the maintainer's PC
+  (below); then merge #46.
 - Translations of the 12 strings that exist only on Android (listed in
   #40); they show in English in Chinese and Japanese until then.
 - Check one 0.3.0 download with `gh attestation verify`.
@@ -808,13 +813,14 @@ Desktop features from 0.1.4 that the app lacks, and why:
 ### Release 0.4.0 from a PC
 
 This session could not push the tag (#45). The commit to tag is #48's
-merge commit, which has the final release notes; the app's code is the
-same as at #45 (078a71d). From a clone of this repository, with the
-GitHub CLI signed in as the maintainer:
+merge commit, b43656a137c78c38978fdba57329e5751b9f5eaf, which has the
+final release notes; the app's code is the same as at #45 (078a71d).
+From a clone of this repository, with the GitHub CLI signed in as the
+maintainer:
 
 ```sh
 git fetch origin
-git checkout "$(git log origin/main -1 --format=%H --grep='(#48)$')"
+git checkout b43656a137c78c38978fdba57329e5751b9f5eaf
 tail -n +3 docs/releases/v0.4.0.md > /tmp/v0.4.0-notes.txt
 git tag -a v0.4.0 -F /tmp/v0.4.0-notes.txt --cleanup=whitespace
 git push origin v0.4.0
