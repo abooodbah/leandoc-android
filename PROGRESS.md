@@ -331,7 +331,8 @@ SwiftShader, no GPU), taking turns.
   page for `.odt` files, so their times are not compared.
   #45 merged as 078a71d2725fde93446b7c6fe18b802a67ca66a2, first named
   as the commit to tag; #48 moved the tag to its own merge commit, which
-  has the release notes it changed (the app's code is the same). This session cannot create tags: `git push origin v0.4.0` gave
+  has the release notes it changed (the app's code is the same). This
+  session cannot create tags: `git push origin v0.4.0` gave
   "error: RPC failed; HTTP 403 curl 22 The requested URL returned error:
   403", and the REST API (`POST repos/.../git/tags`) gave "Write access to
   this GitHub API path is not permitted through this proxy. (HTTP 403)".
