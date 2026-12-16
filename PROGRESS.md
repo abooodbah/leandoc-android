@@ -329,8 +329,9 @@ SwiftShader, no GPU), taking turns.
   reader and the equations in the native core for three ABIs and the
   newer reader page (#37 has the parts). v0.3.0 shows its "cannot open"
   page for `.odt` files, so their times are not compared.
-  #45 merged as 078a71d2725fde93446b7c6fe18b802a67ca66a2, the commit to
-  tag. This session cannot create tags: `git push origin v0.4.0` gave
+  #45 merged as 078a71d2725fde93446b7c6fe18b802a67ca66a2, first named
+  as the commit to tag; #48 moved the tag to its own merge commit, which
+  has the release notes it changed (the app's code is the same). This session cannot create tags: `git push origin v0.4.0` gave
   "error: RPC failed; HTTP 403 curl 22 The requested URL returned error:
   403", and the REST API (`POST repos/.../git/tags`) gave "Write access to
   this GitHub API path is not permitted through this proxy. (HTTP 403)".
@@ -351,6 +352,116 @@ SwiftShader, no GPU), taking turns.
   its links open, and the WebView version equations need. The short
   description names OpenDocument files (78 characters). The Play listing
   itself is the maintainer's.
+- #48: where the time goes when `styles.docx` opens, against 0.3.0,
+  after a review of #45 asked about the two medians over 10%. No app code
+  changes. Two throwaway branches build each version with the same
+  change, so that it logs each step: `ccr-48c57e88-pl43xg-timing-030`
+  (v0.3.0) and `ccr-48c57e88-pl43xg-timing-040` (main's app code).
+  `timing.js`, loaded first by `reader.html`, and marker scripts between
+  the reader's scripts log marks through the console, and the app logs
+  them, with the core's start and end, in milliseconds from the
+  activity's creation. The budgets job ran them with 30 cold starts per
+  build, the order flipped every round, and logged every start's steps.
+  Medians of 30 per build, v0.3.0 / 0.4.0, in runs 49672740844 and
+  49678596565:
+
+  | Step (ms from the activity's creation) | Run 49672740844 | Run 49678596565 |
+  | --- | ---: | ---: |
+  | The core has the package | 107 / 102 | 114 / 104 |
+  | `reader.html` received | 272 / 244 | 256 / 250 |
+  | `android-host.js` has run | 611 / 602 | 616 / 638 |
+  | The page's load event | 709 / 702 | 710 / 723 |
+  | Document sent to the page | 776 / 722 | 768 / 786 |
+  | Drawn | 1,535 / 1,537 | 1,552 / 1,600 |
+  | The five deferred scripts fetched (ms) | 42 / 50 | 56 / 48 |
+  | The same scripts run, `jszip` to `reader.js` (ms) | 62 / 62 | 66 / 70 |
+  | Document received to "rendered" in the page (ms, per start) | 72 / 80 | 73 / 87 |
+  | Document sent to drawn (ms, per start) | 709 / 712 | 736 / 696 |
+  | Cold start to document drawn (`am`, ms) | 1,733 / 1,775 (+2.4%) | 1,755 / 1,808 (+3.0%) |
+  | The same, mean | 1,751 / 1,744 (-0.4%) | 1,742 / 1,782 (+2.3%) |
+
+  Every asset the page loads for `styles.docx`, the same list in both
+  (bytes, v0.3.0 / 0.4.0): `reader.html` 10,406 / 17,444, `reader.css`
+  40,479 / 45,616, `android.css` 7,525 / 7,525, `android-host.js` 24,126
+  / 25,287, `vendor/jszip.min.js` 97,781 / 97,781,
+  `vendor/docx-preview.min.js` 75,527 / 75,527, `fixups.js` 111,699 /
+  137,578, `fidelity.js` 8,705 / 66,880, `reader.js` 198,859 / 265,237,
+  four fonts (IBM Plex Sans 400, 500 and 600, IBM Plex Serif 600) 91,540
+  in both, and the core's package 30,494 in both. The scripts are
+  516,697 / 668,290 bytes. `math.js` (36,671) is not loaded. The page
+  also asks for `/favicon.ico`, which the app refuses.
+
+  The app's part is not slower: the core has the package as early or
+  earlier, and the document goes to the page 54 ms earlier to 24 ms
+  later (medians, these two runs and run 49678593750 below). The reader
+  page's own work, from the
+  document to "rendered", is 8 and 14 ms more per start; its larger
+  scripts fetch and run in the same time. Nothing is worth deferring
+  without changing `reader.js`: the scripts run in 62 to 70 ms in both
+  versions, `fidelity.js` (58 KB more, the Chinese and Japanese strings)
+  runs in 1 to 2 ms, and the equation code already loads only for a
+  document with an equation. The long-task API gave no entries in this
+  WebView, so it was not available for this.
+
+  The rest is the WebView laying out and drawing the page. Both versions
+  have a pause of about 0.5 s in nearly every start, within its first
+  1.5 s, while the page draws no frames and messages to the app wait.
+  Where it falls, it holds up the document message, the
+  package fetch (1 to 23 ms otherwise, 420 to 560 ms with it) or
+  "rendered" reaching the app. Its cause is not found. In half to two
+  thirds of the starts of both versions a frame of 150 to 250 ms comes
+  after the app has "rendered", and drawn follows it. Split by that, the
+  versions take about the same time (cold start to drawn, medians,
+  v0.3.0 / 0.4.0):
+
+  | Starts | Run 49672740844 | Run 49678596565 | Run 49678593750 |
+  | --- | ---: | ---: | ---: |
+  | With that frame after "rendered" (of 30) | 15 / 17 | 15 / 19 | 20 / 20 |
+  | Their drawn (ms) | 1,896 / 1,828 | 1,862 / 1,868 | 2,460 / 2,444 |
+  | The others' drawn (ms) | 1,588 / 1,639 | 1,652 / 1,651 | 2,063 / 2,044 |
+
+  A median of 18 that falls among the starts with that frame for one
+  version and among the others for the other moves by about 250 ms; the
+  two medians over 10% were 251 and 224 ms apart.
+
+  Run 49678593750 is the app as merged (branch
+  `ccr-48c57e88-pl43xg-timing-plain`, main b08c174 with the budgets
+  script set to 30 starts and every start's steps logged) against
+  v0.3.0: `styles.docx` first frame 788 / 787 ms and drawn 2,402 / 2,407
+  ms (+0.2%; mean 2,285 / 2,275, -0.4%), document sent to drawn 1,350 /
+  1,354 ms, the 38 Word documents +0.0%, the 300-page document 4,477 /
+  4,467 ms, total PSS after it 157,828 / 157,207 KB. The empty app took
+  589 ms to its first frame there.
+
+  How far two builds can differ: in run 49672744458, the timing build of
+  0.4.0 and the same build without the second look after a change of
+  zoom (`ccr-48c57e88-pl43xg-timing-040-nolook`) were 6.3% apart on the
+  median and 4.6% on the mean of 30, the build without it the slower.
+  Both do the same work until drawn: in the 60 starts of the timing
+  build in runs 49672740844 and 49678596565, the second look never came
+  before drawn; it was logged 103 to 191 ms after drawn in 7 of them,
+  and after the script had read the log in the others.
+
+  The 38 Word documents (median of 4 opens each): the reader's own
+  render time differed by -3 to +18 ms on the 22 one-page documents and
+  by 0 to +28 ms on the 14 longer ones (medians over the documents, in
+  the seven runs above and before). The sums swing more because a few
+  documents have the pause inside their render time. Two of the 38,
+  `features/equations.docx` and `reader/alternate-picture.docx`, do not
+  open in 0.3.0, which shows its message page sooner, so the sums are
+  not like for like: those two add 118 to 2,042 ms to 0.4.0's sum in the
+  five runs of the plain builds.
+
+  The timing runs are red in other jobs, as expected for these
+  branches: the build job's
+  `ReaderAssetsTest.copiedFilesMatchTheirRecordedSums` (`reader.html`
+  carries the markers) and, in run 49672744458, the API 34 job's
+  `TextOnThePageTest.aPageThatComesOnScreenWithoutAScrollKeepsItsText`
+  on the build without the second look, the case #42 fixed. Their
+  budgets jobs passed.
+
+  The release notes and CHANGELOG.md say this in place of "not traced to
+  a cause". The commit to tag is now #48's merge commit.
 
 ## Round 0.3.0 (November 2026)
 
@@ -664,7 +775,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
   text stays on the page after a turn again (#42). The budgets job now
   flips the order of the builds every round (#44), and "Source and
   issues" opens this repository (#43). Version 0.4.0 is merged (#45) and
-  the Play description is updated (#47). The tag, the release and the
+  the Play description is updated (#47). #48 traces where the start time
+  of `styles.docx` goes against 0.3.0, and the release notes say so. The
+  tag, the release and the
   Play bundle run are the maintainer's (below). #46 (step 8) is open: the
   README and the site name `.odt` files, equations, the three interface
   languages and where the settings sheet's links open, with new light and
@@ -680,8 +793,9 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ## Remaining
 
-- Round 0.4.0: the tag v0.4.0 on 078a71d, the GitHub release and the
-  Play bundle run, from the maintainer's PC (below); then merge #46.
+- Round 0.4.0: the tag v0.4.0 on #48's merge commit, the GitHub release
+  and the Play bundle run, from the maintainer's PC (below); then merge
+  #46.
 - Translations of the 12 strings that exist only on Android (listed in
   #40); they show in English in Chinese and Japanese until then.
 - Check one 0.3.0 download with `gh attestation verify`.
@@ -693,12 +807,14 @@ Desktop features from 0.1.4 that the app lacks, and why:
 
 ### Release 0.4.0 from a PC
 
-This session could not push the tag (#45). From a clone of this
-repository, with the GitHub CLI signed in as the maintainer:
+This session could not push the tag (#45). The commit to tag is #48's
+merge commit, which has the final release notes; the app's code is the
+same as at #45 (078a71d). From a clone of this repository, with the
+GitHub CLI signed in as the maintainer:
 
 ```sh
 git fetch origin
-git checkout 078a71d2725fde93446b7c6fe18b802a67ca66a2
+git checkout "$(git log origin/main -1 --format=%H --grep='(#48)$')"
 tail -n +3 docs/releases/v0.4.0.md > /tmp/v0.4.0-notes.txt
 git tag -a v0.4.0 -F /tmp/v0.4.0-notes.txt --cleanup=whitespace
 git push origin v0.4.0
@@ -733,13 +849,13 @@ the last port's budgets were main before and after that port, not 0.1.2.
 
 ## Known gaps
 
-- Against v0.3.0, small documents are drawn later on the emulator with
-  0.4.0: 2.7 to 7.8% on the means of 18 starts of `styles.docx` in four
-  runs, with two of the four medians over 10% (#45 and the release
-  commit's run 49659158754), and the 38 Word documents 0.6 to 11.0% more
-  in all. The two versions are equal up to the document message in three
-  of the runs; the cause after that is not found, and nothing was changed
-  for it.
+- On the emulator, a start of `styles.docx` with either version is drawn
+  about 250 ms later when the WebView draws a long frame after the page
+  has reported its pages (#48), and runs differ in how many starts do
+  that. Two of seven runs against v0.3.0 had 0.4.0's median over 10%
+  later; the three runs of 30 starts per version had it 0.2 to 3.0%
+  later. Both versions also have a pause of about 0.5 s early in each
+  start whose cause is not found.
 
 - Android draws Times New Roman in the phone's own serif font (Noto
   Serif), which is wider. The desktop's two-column test paper takes 5
