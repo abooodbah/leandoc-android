@@ -342,11 +342,13 @@ jobs:
 
   screenshots:
     name: Store screenshots (${{ matrix.theme }})
-    # Only for pull requests from store branches. Each image is attached to
-    # check runs on the pull request's head commit as base64 parts, because
-    # artifacts cannot be fetched from where the maintainer reviews this.
+    # Only for pull requests from store branches: a name that starts with
+    # "store", or has "-store-" in it for branches that must start with a
+    # session prefix. Each image is attached to check runs on the pull
+    # request's head commit as base64 parts, because artifacts cannot be
+    # fetched from where the maintainer reviews this.
     # scripts/fetch-screenshots.sh puts them back together.
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'store')
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'store') || contains(github.head_ref, '-store-'))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
