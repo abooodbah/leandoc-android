@@ -47,11 +47,14 @@ class DesignShotsTest {
             SystemClock.sleep(2_500)
             shot("main", theme)
             Reader.js(scenario, "document.getElementById('outlineButton').click()")
+            Reader.waitFor(scenario, "!document.getElementById('outlineSheet').hidden")
             SystemClock.sleep(1_000)
             shot("sheet", theme)
             Reader.js(scenario, "document.querySelector('#outlineSheet .android-sheet-close').click()")
             SystemClock.sleep(500)
+            Reader.waitFor(scenario, "document.getElementById('outlineSheet').hidden")
             Reader.js(scenario, "document.getElementById('settingsButton').click()")
+            Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
             SystemClock.sleep(1_000)
             shot("settings", theme)
         }
@@ -67,6 +70,7 @@ class DesignShotsTest {
                 SystemClock.sleep(2_500)
                 shot("main-$language-320", theme)
                 Reader.js(scenario, "document.getElementById('outlineButton').click()")
+                Reader.waitFor(scenario, "!document.getElementById('outlineSheet').hidden")
                 SystemClock.sleep(1_000)
                 shot("sheet-$language-320", theme)
             }
