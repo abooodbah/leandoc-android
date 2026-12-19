@@ -128,7 +128,17 @@ class FloatingOutlineButtonTest {
         var text = { left: box.left * scale, right: box.right * scale, top: box.top * scale, bottom: box.bottom * scale };
         var button = document.getElementById('outlineButton').getBoundingClientRect();
         var overlap = text.left < button.right && text.right > button.left && text.top < button.bottom && text.bottom > button.top;
-        return overlap ? 'the button covers the last line: text ' + JSON.stringify(text) + ' button ' + JSON.stringify(button) : '';
+        if (overlap) return 'the button covers the last line: text ' + JSON.stringify(text) + ' button ' + JSON.stringify(button);
+        // The end of the content (the last page, or the last block in reading view)
+        // scrolls up to the button's top edge or higher: room was left for it.
+        var blocks = document.querySelectorAll('#docBody .docx-wrapper > section.docx');
+        var tail = blocks.length ? blocks[blocks.length - 1] : document.getElementById('docBody').lastElementChild;
+        var tailBox = tail.getBoundingClientRect();
+        var tailScale = factor !== 1 && Math.abs(tailBox.width - tail.offsetWidth) < 1 ? factor : 1;
+        var tailBottom = tailBox.bottom * tailScale;
+        return tailBottom > button.top + 0.5
+          ? 'the end of the document is at ' + Math.round(tailBottom) + ', under the button from ' + Math.round(button.top)
+          : '';
       })()"""
 
     private companion object {
