@@ -139,15 +139,17 @@
   --icon-open-elsewhere: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3'/%3E%3C/svg%3E");
 }
 
-/* Icon buttons. The settings button shows at every width; the outline
-   button only on phones, and only when the document has headings. */
+/* Icon buttons. The settings button shows at every width. */
 .android-icon-button {
   display: inline-flex;
   width: 40px;
   padding: 0;
 }
 
-#outlineButton {
+/* The outline button floats at the bottom right on phones, as LeanMark's
+   does, and only when the document has headings. It gives way to a sheet
+   and to the settings. */
+.android-outline-button {
   display: none;
 }
 
@@ -167,8 +169,37 @@
 }
 
 @media (max-width: 760px) {
-  :root[data-has-document] #outlineButton:not([hidden]) {
-    display: inline-flex;
+  :root[data-has-document]:not([data-sheet]):not([data-settings]) .android-outline-button:not([hidden]) {
+    position: fixed;
+    z-index: 25;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    width: 48px;
+    height: 48px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .android-outline-button svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 1.6;
+  }
+
+  /* Room for the button at the end of the document: 48 px and its two 16 px gaps. */
+  :root[data-outline-button] .doc-scroller {
+    padding-bottom: 80px;
   }
 }
 
