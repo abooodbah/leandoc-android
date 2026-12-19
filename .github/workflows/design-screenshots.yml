@@ -1,0 +1,100 @@
+name: Design screenshots
+
+# For pull requests from a branch with "-shots-" in its name. Takes the same
+# screens from the main branch's app and from the pull request's app on one
+# emulator, and attaches each picture to check runs on the head commit as
+# base64 parts. scripts/fetch-design-screenshots.sh puts them back together.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-shots-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Design screenshots
+    if: contains(github.head_ref, '-shots-')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    timeout-minutes: 60
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v7
+
+      - name: Check out the base branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Install JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Free disk space for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            [ "$(basename "$ndk")" = "28.2.13676358" ] || sudo rm -rf "$ndk"
+          done
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build both apps and the test APK
+        run: |
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+          (cd base && ./gradlew --no-daemon assembleDebug)
+
+      - name: Capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: scripts/design-screenshots.sh
+
+      - name: Attach the screenshots to check runs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for shot in screenshots/*.png; do
+            [ -f "$shot" ] || continue
+            name=$(basename "$shot")
+            sum=$(sha256sum "$shot" | cut -d' ' -f1)
+            rm -f part.*
+            base64 -w0 "$shot" | split -b 60000 -d -a 2 - part.
+            count=$(ls part.* | wc -l)
+            index=0
+            for part in part.*; do
+              index=$((index + 1))
+              gh api "repos/$GITHUB_REPOSITORY/check-runs" --silent \
+                -f name="screenshot $name $index/$count" -f head_sha="$HEAD_SHA" \
+                -f status=completed -f conclusion=neutral \
+                -f "output[title]=$name part $index of $count" \
+                -f "output[summary]=sha256 $sum" \
+                -F "output[text]=@$part"
+            done
+          done
