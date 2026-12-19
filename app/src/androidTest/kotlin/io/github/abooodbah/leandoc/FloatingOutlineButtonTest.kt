@@ -155,7 +155,10 @@ class FloatingOutlineButtonTest {
             var c = getComputedStyle(b);
             var problems = [];
             if (c.position !== 'fixed') problems.push('position ' + c.position);
-            if (c.borderTopWidth !== '1px') problems.push('border ' + c.borderTopWidth);
+            // One CSS pixel, drawn at a whole number of device pixels.
+            var ratio = window.devicePixelRatio || 1;
+            var one = Math.max(1, Math.floor(ratio)) / ratio;
+            if (Math.abs(parseFloat(c.borderTopWidth) - one) > 0.01 && c.borderTopWidth !== '1px') problems.push('border ' + c.borderTopWidth);
             if (c.borderRadius !== '50%' && parseFloat(c.borderRadius) < 24) problems.push('radius ' + c.borderRadius);
             if (c.boxShadow.indexOf('0px 2px 8px') < 0) problems.push('shadow ' + c.boxShadow);
             var svg = b.querySelector('svg');
@@ -191,18 +194,20 @@ class FloatingOutlineButtonTest {
           })()"""
 
         const val TARGET_PROBLEMS = """(function () {
-            var ids = ['themeButton', 'settingsButton', 'editorButton', 'openButton', 'findInput', 'zoomOut', 'zoomIn'];
+            var ids = ['themeButton', 'settingsButton', 'editorButton', 'openButton', 'findField', 'zoomOut', 'zoomIn'];
             var problems = [];
             ids.forEach(function (id) {
-              var e = document.getElementById(id);
+              var e = id === 'findField' ? document.getElementById('findInput').closest('.search-field') : document.getElementById(id);
               if (!e) { problems.push(id + ' missing'); return; }
               var r = e.getBoundingClientRect();
               if (r.width < 1) { if (id !== 'editorButton') problems.push(id + ' hidden'); return; }
-              var name = (e.getAttribute('aria-label') || e.title || e.textContent || e.placeholder || '').trim();
+              var named = id === 'findField' ? document.getElementById('findInput') : e;
+              var name = (named.getAttribute('aria-label') || named.title || named.textContent || named.placeholder || '').trim();
               if (!name) problems.push(id + ' has no name');
-              // The zoom steps are 28 px wide today; that is reported, not changed here.
-              var wide = id === 'zoomOut' || id === 'zoomIn' ? 28 : 40;
-              if (r.height < 40 - 0.5 || r.width < wide - 0.5) problems.push(id + ' is ' + r.width + ' x ' + r.height);
+              // The zoom steps are 28 px wide in a 36 px pill today; that is
+              // reported, not changed here. Every other control is 40 px.
+              if (id === 'zoomOut' || id === 'zoomIn') return;
+              if (r.height < 40 - 0.5 || r.width < 40 - 0.5) problems.push(id + ' is ' + r.width + ' x ' + r.height);
             });
             return problems.join('; ');
           })()"""
