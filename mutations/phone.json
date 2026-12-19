@@ -118,5 +118,61 @@
     "file": "app/src/main/assets/reader/android-host.js",
     "old": "    } else if (event.data === CLOSE_SHEET) {\n      closeSheet(true);\n    } else if",
     "new": "    } else if (false) {\n      closeSheet(true);\n    } else if"
+  },
+  {
+    "name": "Lift the floating button off its bottom gap",
+    "suite": "device",
+    "tests": "FloatingOutlineButtonTest",
+    "file": "app/src/main/assets/reader/android.css",
+    "old": "    bottom: 16px;\n    display: flex;\n    width: 48px;",
+    "new": "    bottom: 96px;\n    display: flex;\n    width: 48px;"
+  },
+  {
+    "name": "Move the floating button to the left edge",
+    "suite": "device",
+    "tests": "FloatingOutlineButtonTest",
+    "file": "app/src/main/assets/reader/android.css",
+    "old": "    right: 16px;\n    bottom: 16px;\n    display: flex;",
+    "new": "    left: 16px;\n    bottom: 16px;\n    display: flex;"
+  },
+  {
+    "name": "Leave no room for the button at the end of the document",
+    "suite": "device",
+    "tests": "FloatingOutlineButtonTest",
+    "file": "app/src/main/assets/reader/android.css",
+    "old": "    padding-bottom: 80px;",
+    "new": "    padding-bottom: 0;"
+  },
+  {
+    "name": "Keep the button over an open sheet",
+    "suite": "device",
+    "tests": "FloatingOutlineButtonTest",
+    "file": "app/src/main/assets/reader/android.css",
+    "old": ":root[data-has-document]:not([data-sheet]):not([data-settings]) .android-outline-button",
+    "new": ":root[data-has-document]:not([data-settings]) .android-outline-button"
+  },
+  {
+    "name": "Keep the button over the settings",
+    "suite": "device",
+    "tests": "FloatingOutlineButtonTest",
+    "file": "app/src/main/assets/reader/android.css",
+    "old": ":root[data-has-document]:not([data-sheet]):not([data-settings]) .android-outline-button",
+    "new": ":root[data-has-document]:not([data-sheet]) .android-outline-button"
+  },
+  {
+    "name": "Draw the button's icon with the old path",
+    "suite": "device",
+    "tests": "FloatingOutlineButtonTest",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "icon([\"M2 4h12M2 8h12M2 12h8\"])",
+    "new": "icon([\"M2.5 4h1M6 4h7.5M2.5 8h1M6 8h7.5M2.5 12h1M6 12h7.5\"])"
+  },
+  {
+    "name": "Put the outline button back in the top bar",
+    "suite": "device",
+    "tests": "FloatingOutlineButtonTest,PhoneLayoutTest",
+    "file": "app/src/main/assets/reader/android-host.js",
+    "old": "    document.body.appendChild(button);\n    function markButton",
+    "new": "    (document.querySelector('.toolbar') || document.body).appendChild(button);\n    function markButton"
   }
 ]

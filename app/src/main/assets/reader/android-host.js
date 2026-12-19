@@ -504,7 +504,7 @@
     return link;
   }
 
-  function setUpOutlineSheet(toolbarSlot, phone) {
+  function setUpOutlineSheet(phone) {
     var outline = document.getElementById("outline");
     var list = document.getElementById("outlineList");
     var label = document.getElementById("outlineLabel");
@@ -517,10 +517,20 @@
     var button = document.createElement("button");
     button.id = "outlineButton";
     button.type = "button";
-    button.className = "button button-ghost android-icon-button doc-control";
+    button.className = "android-outline-button";
     button.hidden = outline.hidden;
-    button.appendChild(icon(["M2.5 4h1M6 4h7.5M2.5 8h1M6 8h7.5M2.5 12h1M6 12h7.5"]));
-    toolbarSlot(button);
+    button.appendChild(icon(["M2 4h12M2 8h12M2 12h8"]));
+    // A floating round button at the bottom right (android.css), as in
+    // LeanMark. The page leaves room at its end for it while it shows.
+    document.body.appendChild(button);
+    function markButton() {
+      if (button.hidden) {
+        delete document.documentElement.dataset.outlineButton;
+      } else {
+        document.documentElement.dataset.outlineButton = "";
+      }
+    }
+    markButton();
     var sheet = makeSheet("outline", title, button, function () {
       var link = showCurrentOutlineEntry(list);
       var first = link || list.querySelector("a");
@@ -529,6 +539,7 @@
     // The reader hides the outline when the document has no headings.
     new MutationObserver(function () {
       button.hidden = outline.hidden;
+      markButton();
       if (outline.hidden && sheets.open === sheet) {
         closeSheet(false);
       }
@@ -571,6 +582,12 @@
     }
     new MutationObserver(function () {
       tellApp(!panel.hidden);
+      // The floating outline button gives way to the settings.
+      if (panel.hidden) {
+        delete document.documentElement.dataset.settings;
+      } else {
+        document.documentElement.dataset.settings = "";
+      }
     }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
     // "Source and issues" opens this app's repository, where its issues go.
     // The desktop's page names the desktop's. The reader reads the link's
@@ -650,10 +667,7 @@
     actions.className = "phone-actions";
     actions.setAttribute("role", "group");
     var phone = window.matchMedia("(max-width: 760px)");
-    var search = toolbar.querySelector(".search-field");
-    var placeOutline = setUpOutlineSheet(function (button) {
-      toolbar.insertBefore(button, search ? search.nextSibling : toolbar.firstChild);
-    }, phone);
+    var placeOutline = setUpOutlineSheet(phone);
     setUpSettingsPanel();
     function place() {
       if (phone.matches) {
