@@ -111,7 +111,8 @@ class PhoneLayoutTest {
         fun controlProblems(maxRows: Int) = """(function () {
             var width = document.documentElement.clientWidth;
             // The view switch is in the settings sheet on a phone.
-            var ids = ['fileName', 'outlineButton', 'findInput', 'zoomOut', 'zoomValue', 'zoomIn',
+            // The outline button floats at the bottom right (FloatingOutlineButtonTest).
+            var ids = ['fileName', 'findInput', 'zoomOut', 'zoomValue', 'zoomIn',
               'themeButton', 'settingsButton', 'editorButton', 'openButton'];
             var problems = [];
             var rows = [];
