@@ -23,6 +23,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DesignShotsTest {
     private val tag: String? = InstrumentationRegistry.getArguments().getString("designShots")
+    /** `-e fullScreen yes` when the whole screen is already 320 dp wide: nothing is narrowed. */
+    private val fullScreen = InstrumentationRegistry.getArguments().getString("fullScreen") == "yes"
     private val prefs get() = Reader.context.getSharedPreferences("reader", 0)
 
     @Before
@@ -66,7 +68,7 @@ class DesignShotsTest {
             prefs.edit().clear().putString("theme", theme).putString("language", language).commit()
             Reader.open("store/library-renovation-report.docx").use { scenario ->
                 Reader.waitForDocument(scenario, timeoutMs = 60_000)
-                Reader.narrow(scenario, 320)
+                if (!fullScreen) Reader.narrow(scenario, 320)
                 SystemClock.sleep(2_500)
                 shot("main-$language-320", theme)
                 Reader.js(scenario, "document.getElementById('outlineButton').click()")
