@@ -2,6 +2,30 @@
 
 Updated with every merge. The next session starts here.
 
+## Round 0.4.1 (December 2026)
+
+The request, with LeanSlides and LeanBook: make the five Android Lean apps
+look like one family. For LeanDoc, take the outline button out of the top
+bar's second row and make it LeanMark's floating round button at the bottom
+right.
+
+- Pull request 53: the floating button (`android.css`, `android-host.js`), the
+  tests (`FloatingOutlineButtonTest`, a changed `PhoneLayoutTest`), seven
+  mutations in `mutations/phone.json`, and the design screenshots workflow.
+  The tests were committed first and failed in CI (6 failures at API 34, run
+  50543168388 on the closed pull request 51).
+- Pull request 54: the site's image text and new store and site screenshots.
+- The new tests skip on the API 26 image, whose WebView is below the
+  docx-preview minimum, as the other reader tests do.
+- A mutation that removes the room at the end of the document first survived;
+  the end-of-document check was strengthened and now catches it.
+- Measured: see `docs/releases/v0.4.1.md`. The commit to tag is the merge
+  commit of the version pull request.
+
+Left alone: the zoom steps are 28 px wide, under the 40 px top-bar target;
+`LanguageTest.aSavedLanguageIsUsedFromTheFirstPaintAndKeptThroughScrollAndRotation`
+failed once on a startup race and passed on a rerun.
+
 ## Round 0.4.0 (December 2026)
 
 The request: bring LeanDoc for Android in line with LeanDoc desktop 0.6.1,

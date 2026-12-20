@@ -3,6 +3,42 @@
 All notable changes to LeanDoc for Android. The project follows semantic
 versioning. Each entry is also the text of that version's GitHub release.
 
+## [0.4.1] - 2026-12-20
+
+LeanDoc for Android 0.4.1 moves the contents button to a round button at the
+bottom right, where your thumb is. Nothing else in the reader changes. It is a
+pre-release; on Google Play the app is in a closed test.
+
+### Changed
+
+- On a phone the contents (outline) button is a round button floating at the
+  bottom right, 16 px from the edges, the same as in LeanMark. It opens the
+  same sheet as before. It shows only when the document has headings, and it
+  gives way while a sheet or the settings are open. The Find field now takes
+  the space the button had in the top bar.
+- The document leaves empty space at its end, so the last line and the last
+  page scroll clear of the button, in page view and reading view, zoomed out
+  and zoomed in.
+- Tablets and wide screens keep their side outline and are unchanged.
+
+### Measured
+
+On an API 34 emulator without a GPU, release builds timed in CI with their
+order flipped every round (runs 50548376451, 50555233167 and 50555234762):
+
+- The release APK, all ABIs, is 236 bytes larger (1,878,568 to 1,878,804).
+  Only the page's script and style files changed, so every ABI grows by the
+  same 236 bytes. Sizes per ABI were not measured separately.
+- Cold start to the first frame was 723 and 688 ms with 0.4.0 and 709 and
+  682 ms with this version (medians of 18).
+- Cold start to the one-page document drawn was 1671 and 1593 ms with 0.4.0
+  and 1805 and 1742 ms with this version, 8.0% and 9.4% later. Two builds of
+  this version that do the same work were 6.8% apart in the same kind of run
+  (1510 and 1613 ms), so a difference of this size can come from the
+  emulator alone.
+- A 300-page document drawn after a cold start: 3482 and 3439 ms with 0.4.0
+  and 3475 and 3460 ms with this version (medians of 6).
+
 ## [0.4.0] - 2026-12-15
 
 LeanDoc for Android 0.4.0 has the reader and core of LeanDoc desktop 0.6.1.

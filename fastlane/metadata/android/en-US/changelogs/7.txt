@@ -1,0 +1,1 @@
+The contents button is now a round button at the bottom right of the screen, within reach of your thumb. It shows only when the document has headings, and the last lines of a document scroll clear of it. Still no permissions and no network.
