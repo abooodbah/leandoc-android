@@ -38,13 +38,24 @@ Updated with every merge. The next session starts here.
   against 0.4.1 and faster in two, and the same build against itself differed
   by 227 ms of about 2,000. The sum over all documents went from -4.2% to
   +1.0%. None of these runs had a full store.
-- Open: a test that swipes failed once in 3 of 14 runs with the places in
-  (`ReaderTest.aLongDocumentRendersAndScrollsByTouch`,
-  `EquationTest.equationsStayDrawnAfterTurningAndScrolling`,
-  `OutlineSheetTest.aFlickByTouchMovesTheHighlight`). Each had also failed once
-  before, in 3 of the 70 runs looked at on other branches. In Chromium, 60
-  touches right after a render or a turn all scrolled, before and after this
-  round. No cause found, and this round is not ruled out.
+- Open, and older than this round: three tests that swipe fail now and then.
+  Repeated 180 times each per app on API 34 (`repeat_on` in `ci.yml`,
+  `scripts/repeat-tests.py`, run 52785579337, the apps in turn on each
+  emulator, the count fixed before):
+
+  | Failed of 180 | 0.4.1 | desktop 0.7.1 and Russian | with the places |
+  | --- | ---: | ---: | ---: |
+  | `ReaderTest.aLongDocumentRendersAndScrollsByTouch` | 0 | 1 | 0 |
+  | `EquationTest.equationsStayDrawnAfterTurningAndScrolling` | 10 | 2 | 6 |
+  | `OutlineSheetTest.aFlickByTouchMovesTheHighlight` | 7 | 1 | 2 |
+  | All, of 540 | 17 | 4 | 8 |
+
+  The places do not make it more frequent than in 0.4.1. Against the middle
+  build, a rise from 0.7% to 3.2% would have been found four times in five. In
+  all 29 failures the page followed the swipe, then the WebView's own fling ran
+  back up; no script set the position after the touch. Why the fling turns is
+  not known. The test sends its touches faster than their time stamps say,
+  which could be it.
 - `design-screenshots.yml` also runs by hand, against a base.
 
 ## Round 0.4.1 (December 2026)
