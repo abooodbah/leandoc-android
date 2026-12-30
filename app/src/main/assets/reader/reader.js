@@ -5793,11 +5793,11 @@
     pendingPosition = null;
     if (!keepPosition) {
       elements.docScroller.scrollLeft = 0;
-      // The old document's height went, or the pages moved: no place of the
-      // reader's.
-      window.clearTimeout(placeTimer);
-      placeTimer = 0;
     }
+    // The old document's height went, or the pages moved: no place of the
+    // reader's. One who scrolled meanwhile has theirs saved below.
+    window.clearTimeout(placeTimer);
+    placeTimer = 0;
     show();
     window.requestAnimationFrame(function () {
       if (current === expected && displayed) {
