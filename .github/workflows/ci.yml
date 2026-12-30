@@ -10,6 +10,18 @@ on:
         description: "Also run the budgets job: compare the ref of this run with this tag, branch or commit (for example v0.3.0)"
         required: false
         default: ""
+      repeat_on:
+        description: "Only repeat the three tests that swipe, on the apps of these refs in turn (for example: v0.4.1 my-branch)"
+        required: false
+        default: ""
+      repeat_rounds:
+        description: "Rounds in each repeat job, a multiple of six"
+        required: false
+        default: "18"
+      repeat_jobs:
+        description: "The repeat jobs, as a JSON list"
+        required: false
+        default: "[1,2,3,4,5,6,7,8,9,10]"
 
 permissions:
   contents: read
@@ -17,12 +29,13 @@ permissions:
 # Each commit gets its own run, so a commit that only adds failing tests keeps
 # its red result next to the fix that follows it.
 concurrency:
-  group: ci-${{ github.sha }}
+  group: ci-${{ github.sha }}${{ inputs.repeat_on && '-repeat' || '' }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Lint, unit tests, release build
+    if: inputs.repeat_on == '' || inputs.repeat_on == null
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -33,6 +46,7 @@ jobs:
         run: |
           bash scripts/test-measure.sh
           python3 scripts/test_on_screen.py
+          python3 scripts/test_repeat_tests.py
 
       - name: Install JDK 17
         uses: actions/setup-java@v5
@@ -154,6 +168,7 @@ jobs:
 
   store-graphics:
     name: Google Play graphics
+    if: inputs.repeat_on == '' || inputs.repeat_on == null
     # The icon, feature graphic and screenshots in store/ against Play's rules.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -169,6 +184,7 @@ jobs:
 
   emulator:
     name: Emulator tests (API ${{ matrix.api }})
+    if: inputs.repeat_on == '' || inputs.repeat_on == null
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -409,6 +425,99 @@ jobs:
           script: |
             adb install -r measure/fixtures.apk
             bash -c 'set -o pipefail; python3 scripts/on-screen.py base=measure/base.apk branch=measure/branch.apk | tee -a "$GITHUB_STEP_SUMMARY"'
+
+  repeat-builds:
+    name: Builds for the repeated tests
+    if: github.event_name == 'workflow_dispatch' && inputs.repeat_on != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Build each app, and the tests of this ref
+        env:
+          REFS: ${{ inputs.repeat_on }}
+        run: |
+          mkdir -p repeat
+          ./gradlew --no-daemon :app:assembleDebugAndroidTest
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk repeat/tests.apk
+          number=0
+          for ref in $REFS; do
+            number=$((number + 1))
+            git worktree add --detach "../app$number" "$(git rev-parse --verify -q "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")"
+            (cd "../app$number" && ./gradlew --no-daemon :app:assembleDebug)
+            name=$(git -C "../app$number" rev-parse --short=7 HEAD)
+            cp "../app$number/app/build/outputs/apk/debug/app-debug.apk" "repeat/$name.apk"
+            echo "$name=repeat/$name.apk" >> repeat/builds.txt
+          done
+          cat repeat/builds.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: repeat-builds
+          path: repeat
+
+  repeat:
+    name: Repeat the tests that swipe (${{ matrix.part }})
+    needs: repeat-builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.repeat_jobs || '[1]') }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: repeat-builds
+          path: repeat
+
+      - name: Free disk space for the emulator
+        # The emulator image, the AVD and the NDK do not fit next to every
+        # preinstalled toolchain on the runner's disk.
+        run: |
+          df -h /
+          ls "$ANDROID_HOME/ndk" || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules
+          for ndk in "$ANDROID_HOME"/ndk/*; do
+            [ "$(basename "$ndk")" = "28.2.13676358" ] || sudo rm -rf "$ndk"
+          done
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Repeat
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: |
+            python3 scripts/repeat-tests.py --tests repeat/tests.apk --rounds "${{ inputs.repeat_rounds }}" $(cat repeat/builds.txt)
 
   screenshots:
     name: Store screenshots (${{ matrix.theme }})
