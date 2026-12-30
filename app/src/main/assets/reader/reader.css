@@ -288,6 +288,11 @@
   display: none !important;
 }
 
+/* Russian needs no rule of its own: the staged IBM Plex Sans files hold Latin
+   letters only, so Cyrillic is drawn by the next font in --font-sans, which is
+   Segoe UI on Windows, the system font on macOS, and the fontconfig default on
+   Linux. All three have Cyrillic. */
+
 /* The chrome in Chinese or Japanese (reader.js sets <html lang>). IBM Plex
    has no CJK glyphs, so each language names its system fonts after it, with
    the Japanese or Chinese forms of shared characters. #docBody keeps
@@ -1981,6 +1986,14 @@ body {
    outline level (a heading) keeps it (fixups.js leaves it unmarked). That
    exception rests on comparing the reader's pages with Word's, not on a
    measurement in Word. */
+#docBody .docx-wrapper > section.docx:not(:first-of-type) > article:first-of-type > p.ld-soft-heading:first-child,
 #docBody .docx-wrapper > section.docx:not(:first-of-type) > article:first-of-type > p.ld-auto-top:first-child {
   margin-top: 0 !important;
+}
+
+/* In the measuring columns Chromium otherwise moves both lines before
+   the reader can split them, even with Word's widow control off. */
+#docBody .docx-wrapper > section.docx > article > p.ld-widow-off {
+  orphans: 1;
+  widows: 1;
 }

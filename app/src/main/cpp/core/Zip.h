@@ -52,6 +52,15 @@ public:
     // checks its CRC.
     bool Read(const ZipEntry& entry, std::string& output, Failure& failure);
 
+    // The same checks as Read. A stored entry is not copied: `view` points
+    // into the archive bytes. A deflated one is inflated into `storage` and
+    // `view` covers it.
+    bool View(
+        const ZipEntry& entry,
+        std::string_view& view,
+        std::string& storage,
+        Failure& failure);
+
 private:
     struct Archive;
     const Limits& limits_;
@@ -72,7 +81,18 @@ std::string LowercaseAscii(std::string_view value);
 // UTF-8 names.
 class StoredZipWriter final {
 public:
+    // Bytes an entry adds to the archive, local header and central record
+    // together, and the bytes of the end record.
+    static std::size_t EntryBytes(std::string_view name, std::size_t dataSize);
+    static constexpr std::size_t kEndBytes = 22;
+
+    // Reserves the whole archive at once, so the buffer never grows by
+    // copying itself.
+    void Reserve(std::size_t bytes) { output_.reserve(bytes); }
     void Add(std::string_view name, std::string_view data);
+    // For data whose CRC-32 is already known, such as an entry Read or View
+    // has just checked.
+    void Add(std::string_view name, std::string_view data, std::uint32_t crc32);
     std::string Finish();
 
 private:

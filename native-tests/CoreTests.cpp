@@ -9,18 +9,84 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <new>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestZip.h"
 #include "miniz.h"
 #include "pugixml.hpp"
+
+// Every operator new in this process is counted, so a test can read the peak
+// of live heap bytes over one call (TestPackagePeak). The size sits in a
+// header before each block.
+namespace {
+constexpr std::size_t kHeapHeader = alignof(std::max_align_t);
+std::size_t heapLive = 0;
+std::size_t heapPeak = 0;
+}  // namespace
+
+void* operator new(std::size_t size) {
+    void* block = std::malloc(size + kHeapHeader);
+    if (block == nullptr) {
+        throw std::bad_alloc();
+    }
+    *static_cast<std::size_t*>(block) = size;
+    heapLive += size;
+    if (heapLive > heapPeak) {
+        heapPeak = heapLive;
+    }
+    return static_cast<char*>(block) + kHeapHeader;
+}
+
+void* operator new[](std::size_t size) {
+    return operator new(size);
+}
+
+void operator delete(void* pointer) noexcept {
+    if (pointer == nullptr) {
+        return;
+    }
+    char* block = static_cast<char*>(pointer) - kHeapHeader;
+    heapLive -= *reinterpret_cast<std::size_t*>(block);
+    std::free(block);
+}
+
+void operator delete[](void* pointer) noexcept {
+    operator delete(pointer);
+}
+
+void operator delete(void* pointer, std::size_t) noexcept {
+    operator delete(pointer);
+}
+
+void operator delete[](void* pointer, std::size_t) noexcept {
+    operator delete(pointer);
+}
+
+// Where the C library lets a program define its own strcmp, the core's calls
+// are counted (TestNameComparisons). A sanitizer has its own.
+#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+#define LEANDOC_COUNT_STRCMP 1
+static std::size_t strcmpCalls = 0;
+extern "C" int strcmp(const char* left, const char* right) noexcept {
+    ++strcmpCalls;
+    while (*left != '\0' && *left == *right) {
+        ++left;
+        ++right;
+    }
+    return static_cast<unsigned char>(*left) - static_cast<unsigned char>(*right);
+}
+#endif
 
 namespace {
 
@@ -1069,6 +1135,140 @@ void TestClassification(const fs::path& fixtures) {
            "IsPathWithin sibling");
 }
 
+// Pictures are most of an image-heavy document. The sanitized package holds
+// one copy of them; building it must not hold more than that on top of the
+// input: no second copy of each picture and no package buffer that grows by
+// doubling.
+void TestPackagePeak() {
+    constexpr int kPictures = 8;
+    constexpr std::size_t kPictureBytes = 1024 * 1024;
+    std::string body;
+    std::string relationships;
+    std::vector<std::string> pictures;
+    std::uint32_t seed = 12345;
+    for (int index = 0; index < kPictures; ++index) {
+        std::string picture(kPictureBytes, '\0');
+        for (char& byte : picture) {
+            seed = seed * 1103515245u + 12345u;
+            byte = static_cast<char>(seed >> 24);
+        }
+        pictures.push_back(std::move(picture));
+        const std::string id = "rIdP" + std::to_string(index);
+        relationships += "<Relationship Id=\"" + id +
+                         "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/"
+                         "relationships/image\" Target=\"media/p" + std::to_string(index) +
+                         ".png\"/>";
+        body += "<w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"914400\" cy=\"914400\"/>"
+                "<wp:docPr id=\"" + std::to_string(index + 1) + "\" name=\"P\"/><a:graphic>"
+                "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+                "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"0\" name=\"P\"/><pic:cNvPicPr/></pic:nvPicPr>"
+                "<pic:blipFill><a:blip r:embed=\"" + id + "\"/></pic:blipFill><pic:spPr/></pic:pic>"
+                "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>";
+    }
+    auto entries = MinimalDocx(body, relationships);
+    for (int index = 0; index < kPictures; ++index) {
+        // One deflated picture, so both ways of reading a part are covered.
+        entries.push_back({"word/media/p" + std::to_string(index) + ".png", pictures[index],
+                           index == kPictures - 1});
+    }
+    const std::string input = BuildZip(entries);
+
+    const std::size_t before = heapLive;
+    heapPeak = heapLive;
+    core::OpenResult result = core::OpenDocumentBytes(input);
+    const std::size_t peak = heapPeak - before;
+
+    Expect(result.ok, "the picture document opens");
+    const auto parts = Unzip(result.sanitizedPackage);
+    for (int index = 0; index < kPictures; ++index) {
+        const auto found = parts.find("word/media/p" + std::to_string(index) + ".png");
+        Expect(found != parts.end() && found->second == pictures[index],
+               "picture " + std::to_string(index) + " is copied unchanged");
+    }
+
+    // A stored picture is not copied out, but its CRC is still checked.
+    entries[entries.size() - 2].crc32 = 12345;
+    ExpectEqual(core::OpenDocumentBytes(BuildZip(entries)).errorCode, "corrupt-zip",
+                "a stored picture with a wrong CRC is refused");
+
+    const std::size_t pictureBytes = kPictures * kPictureBytes;
+    std::cout << "picture package: peak " << peak / 1024 << " KiB above the input for "
+              << pictureBytes / 1024 << " KiB of pictures\n";
+    Expect(peak < pictureBytes + pictureBytes / 4,
+           "building the package holds one copy of the pictures (peak " +
+               std::to_string(peak / 1024) + " KiB)");
+}
+
+// The CRC of a large part is read eight bytes at a time. It must equal
+// miniz's for every length around a group of eight and at every alignment,
+// and it must be clearly faster than reading one byte at a time.
+void TestLargeCrc() {
+    std::string data(4 * 1024 * 1024 + 16, '\0');
+    std::uint32_t seed = 2463534242u;
+    for (char& byte : data) {
+        seed = seed * 1103515245u + 12345u;
+        byte = static_cast<char>(seed >> 24);
+    }
+    const auto bytewise = [](std::string_view part) {
+        return static_cast<std::uint32_t>(mz_crc32(
+            MZ_CRC32_INIT, reinterpret_cast<const mz_uint8*>(part.data()), part.size()));
+    };
+    const std::string_view all(data);
+    for (const std::size_t base : {std::size_t{0}, std::size_t{16 * 1024 - 8}, std::size_t{64 * 1024}}) {
+        for (std::size_t extra = 0; extra <= 16; ++extra) {
+            for (std::size_t offset = 0; offset < 8; ++offset) {
+                const std::string_view part = all.substr(offset, base + extra);
+                Expect(core::detail::Crc32(part) == bytewise(part),
+                       "the CRC of " + std::to_string(part.size()) + " bytes at offset " +
+                           std::to_string(offset));
+            }
+        }
+    }
+    const auto best = [&all](const auto& crc) {
+        double fastest = 1e9;
+        std::uint32_t value = 0;
+        for (int attempt = 0; attempt < 7; ++attempt) {
+            const auto start = std::chrono::steady_clock::now();
+            value ^= crc(all) + static_cast<std::uint32_t>(attempt);
+            fastest = std::min(fastest, std::chrono::duration<double, std::milli>(
+                                            std::chrono::steady_clock::now() - start)
+                                            .count());
+        }
+        Expect(value != 0, "the CRC is used");
+        return fastest;
+    };
+    const double large = best([](std::string_view part) { return core::detail::Crc32(part); });
+    const double slow = best(bytewise);
+    std::cout << "CRC of 4 MiB: " << large << " ms, one byte at a time " << slow << " ms\n";
+#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
+    Expect(large * 1.5 < slow, "the CRC of a large part is not read one byte at a time");
+#endif
+}
+
+// Every element's name is checked against lists of up to 60 names. Nearly all
+// of them differ in the first letter, so they must not cost a call each.
+void TestNameComparisons(const fs::path& fixtures) {
+#if defined(LEANDOC_COUNT_STRCMP)
+    const std::string bytes = ReadFile(fixtures / "features" / "long-300-pages.docx");
+    const std::string xml = Unzip(bytes)["word/document.xml"];
+    std::size_t elements = 0;
+    for (std::size_t at = 0; at + 1 < xml.size(); ++at) {
+        elements += xml[at] == '<' && xml[at + 1] != '/' ? 1 : 0;
+    }
+    const std::size_t before = strcmpCalls;
+    const core::OpenResult result = core::OpenDocumentBytes(bytes);
+    const std::size_t calls = strcmpCalls - before;
+    Expect(result.ok, "the 300-page document opens for the name count");
+    const std::size_t perElement = calls / std::max<std::size_t>(elements, 1);
+    std::cout << "name comparisons: " << perElement << " calls for each of " << elements
+              << " elements\n";
+    Expect(perElement < 100,
+           "an element's name costs few comparisons (" + std::to_string(perElement) + ")");
+#else
+    (void)fixtures;
+#endif
+}
+
 void TestPerformance(const fs::path& fixtures) {
     const fs::path path = fixtures / "features" / "long-300-pages.docx";
     double best = 1e9;
@@ -1874,6 +2074,9 @@ int main(int argc, char** argv) {
     TestChartFrames();
     TestClassification(fixtures);
     TestOpenDocument(fixtures);
+    TestPackagePeak();
+    TestLargeCrc();
+    TestNameComparisons(fixtures);
     TestPerformance(fixtures);
     std::cout << checks - failures << " of " << checks << " checks passed\n";
     return failures == 0 ? 0 : 1;

@@ -44,6 +44,7 @@
     tabStrip: document.getElementById("tabStrip"),
     settingsButton: document.getElementById("settingsButton"),
     settingsLanguage: document.getElementById("settingsLanguage"),
+    settingsWebEditor: document.getElementById("settingsWebEditor"),
     settingsUpdateCheck: document.getElementById("settingsUpdateCheck"),
     settingsUpdates: document.getElementById("settingsUpdates"),
     settingsVersion: document.getElementById("settingsVersion"),
@@ -243,6 +244,9 @@
   // colours.
   var PAGE_COLORS = ["paper", "theme"];
   var currentPageColor = "paper";
+  // Which web page the editor button opens when the host finds no desktop
+  // editor: word or google. The host saves it and sends the matching label.
+  var currentWebEditor = "word";
   // The colours the open document names (Fixups.colorPalette) and its theme
   // part's colours, for the page that follows a dark theme.
   var documentColors = { palette: [], theme: {} };
@@ -528,6 +532,10 @@
     hostEditorName = typeof editor.label === "string" ? editor.label : "";
     host.editorLabel = Wording.editorActionLabel(hostEditorName, language);
     host.tabs = data.tabs === true;
+    // A host that saves the web editor sends the setting; an older one sends
+    // none and the page offers no choice that could not be saved.
+    elements.settingsWebEditor.hidden = typeof data.webEditor !== "string";
+    currentWebEditor = data.webEditor === "google" ? "google" : "word";
     isMac = host.platform === "macos" || (!host.platform && isMac);
     root.dataset.platform = host.platform;
     // A host that saves the language sends the setting and the system
@@ -1291,10 +1299,12 @@
     });
   }
 
-  // Long documents are attached a batch of pages at a time, one batch per
-  // frame, with the first pages shown at once. Laying out and styling a
-  // thousand pages in one task froze the page for seconds. "rendered" is
-  // still posted only when every page is in place.
+  // Long documents are attached a batch of pages at a time, with the first
+  // pages shown at once. Laying out and styling a thousand pages in one task
+  // froze the page for seconds. Batches follow each other for about SLICE_MS;
+  // then the window draws a frame and handles input. A frame after every
+  // batch, however short, made the browser draw 50 frames for 1,000 pages.
+  // "rendered" is still posted only when every page is in place.
   var PROGRESSIVE_PAGES = 60;
   var FIRST_BATCH = 8;
   var BATCH = 20;
@@ -1570,7 +1580,11 @@
           break;
         }
       }
-      if (at < 0 ? cell.textContent.trim() : at > 0) {
+      // An outer row may consist entirely of a nested table. Plan its
+      // break before moving any cells, so we can tell whether anything
+      // would stay on this page even in the first row of the first table.
+      var nested = at >= 0 && blocks[at].nodeName === "TABLE" ? tableSplit(blocks[at], over, true) : null;
+      if (at < 0 ? cell.textContent.trim() : at > 0 || nested) {
         fits = true;
       } else if (at === 0 && blocks[0].nodeName === "P") {
         var lines = linesInside(blocks[0], over);
@@ -1578,7 +1592,7 @@
           fits = true;
         }
       }
-      return { cell: cell, blocks: blocks, at: at };
+      return { cell: cell, blocks: blocks, at: at, nested: nested };
     });
     return fits ? plans : null;
   }
@@ -1656,16 +1670,19 @@
     };
   }
 
-  // Whether a row's own height (w:trHeight) fits above the foot of the page.
-  function heightFits(row, over) {
+  // A minimum that will fit on a fresh page should move there whole.
+  // If even a full page is too short, let the text itself split.
+  function moveForHeight(row, over, plans) {
     var height = /^([\d.]+)pt$/.exec(row.style.height || "");
-    var rects = row.getClientRects();
-    if (!height || !rects.length || !(over.limit > -Infinity)) {
-      return true;
+    if (!height || !(over.limit > -Infinity)) {
+      return false;
     }
+    var first = row.getClientRects()[0];
     var article = row.closest("article");
-    var end = Math.max(over.limit + 0.5, article ? article.getBoundingClientRect().bottom : -Infinity);
-    return rects[0].top + parseFloat(height[1]) * 4 / 3 <= end;
+    var box = article && article.getBoundingClientRect();
+    var end = Math.max(over.limit + 0.5, box ? box.bottom : -Infinity);
+    var minimum = parseFloat(height[1]) * 4 / 3;
+    return first && first.top + minimum > end && (!box || minimum <= end - box.top || !linesMove(plans));
   }
 
   // Moves the lines of each cell past the page into a copy of the row and
@@ -1687,6 +1704,9 @@
       var from = plan.at;
       var block = plan.blocks[from];
       var moved = !plan.whole && block.nodeName === "P" ? splitParagraph(block, over, false, exact) : null;
+      if (plan.nested) {
+        moved = continueTable(block, plan.nested);
+      }
       if (moved) {
         copy.appendChild(moved);
         from += 1;
@@ -1698,19 +1718,28 @@
     return rest;
   }
 
-  // Whether the row before one where Word started a page lies past the text
-  // area. When a cell of it is merged down into that row, past the page, the
-  // row also has an empty box in the overflow column beside the page, which
-  // holds nothing of the row: counted, the page broke a row before Word's,
-  // and that row made a page of its own.
-  function rowIsOver(row, over) {
+  // A cell merged down past the page can give its first row an empty
+  // fragment in the overflow column. Keep the merge together if it can
+  // move to a fresh page. If it is taller than a page or Word saved a
+  // break just below the row, only a fragment with height moves the row.
+  function rowIsOver(row, over, beforeSaved) {
     var rects = row.getClientRects();
+    var empty = false;
     for (var index = 0; index < rects.length; index += 1) {
-      if (rects[index].height > 0 && over(rects[index])) {
-        return true;
+      if (over(rects[index])) {
+        if (rects[index].height > 0) {
+          return true;
+        }
+        empty = true;
       }
     }
-    return false;
+    if (!empty || beforeSaved) {
+      return false;
+    }
+    var height = row.closest("article").clientHeight;
+    return !Array.prototype.some.call(row.cells, function (cell) {
+      return cell.rowSpan > 1 && cell.scrollHeight > height;
+    });
   }
 
   // The cell of a row that starts at a grid column, or null. docx-preview
@@ -1727,13 +1756,11 @@
     return null;
   }
 
-  // A cell merged down across a page that ends before a row where Word
-  // started a page continues on the next page, as in Word: above the break
-  // it spans only the rows that stay, and the row at the break shows the
-  // cell docx-preview hid there, spanning the rows that remain. Without this
-  // that row lacked the cell, and the cells after it shifted a column to the
-  // left.
-  function splitMerges(rows, at) {
+  // Each page has its own table. A vertical merge that crosses the break
+  // needs its hidden cell back on the next page, or the following cells
+  // shift left. When the break splits a row, that row counts on both
+  // pages and its copy, not the original, starts the continued merge.
+  function splitMerges(rows, at, piece) {
     for (var index = 0; index < at; index += 1) {
       var row = rows[index];
       var column = 0;
@@ -1741,9 +1768,9 @@
         var cell = row.cells[position];
         var span = cell.rowSpan;
         if (span > 1 && index + span > at && cell.style.display !== "none") {
-          var below = cellAtColumn(rows[at], column);
+          var below = cellAtColumn(piece || rows[at], column);
           if (below && below.style.display === "none") {
-            cell.rowSpan = at - index;
+            cell.rowSpan = at - index + (piece ? 1 : 0);
             below.style.display = "";
             below.rowSpan = index + span - at;
           }
@@ -1848,6 +1875,11 @@
   // they stayed on the page, past its bottom, and a 63-page document showed
   // as 56.
   function splitTable(table, over) {
+    var plan = tableSplit(table, over, false);
+    return plan ? continueTable(table, plan) : null;
+  }
+
+  function tableSplit(table, over, nested) {
     var rows = table.rows;
     var headerRows = leadingHeaderRows(table);
     var first = -1;
@@ -1865,7 +1897,7 @@
         saved = -2;
         break;
       }
-      var past = index + 1 === saved ? rowIsOver(rows[index], over) : isOver(rows[index], over);
+      var past = rowIsOver(rows[index], over, index + 1 === saved);
       if (past && !onlySpacingOver(rows[index], over)) {
         first = index;
         break;
@@ -1882,38 +1914,45 @@
     // A row split where Word began its page inside it ends at that line;
     // the foot rules below are for rows the reader splits itself.
     var rowOver = over;
-    if (!line && plans && linesMove(plans)) {
+    if (!line && plans && moveForHeight(rows[first], over, plans)) {
+      // Dropping the minimum from the first fragment and keeping it
+      // on the second made a row taller than its contents on two pages.
+      plans = null;
+    } else if (!line && plans && linesMove(plans)) {
       rowOver = rowFootTest(rows[first], over);
       if (rowOver !== over) {
         plans = rowSplit(rows[first], rowOver);
       }
-    } else if (!line && plans && !heightFits(rows[first], over)) {
-      // Its lines all fit and its height does not: split, it left an empty
-      // copy as tall as itself on the next page and its own foot in the
-      // overflow column. It moves whole, as Word moves it.
-      plans = null;
     }
     var from = first;
     if (!plans && first === headerRows) {
-      if (table.previousElementSibling || first + 1 >= rows.length) {
+      if (nested || table.previousElementSibling || first + 1 >= rows.length) {
         return null;
       }
       from = first + 1;
     }
+    return { first: first, from: from, headerRows: headerRows, plans: plans,
+      exact: !!line, over: over, splitAt: lineOver || rowOver };
+  }
+
+  function continueTable(table, plan) {
+    var rows = table.rows;
+    var first = plan.first;
+    var from = plan.from;
     freezeColumns(table);
-    if (saved === -2) {
-      splitMerges(rows, first);
+    var piece = plan.plans ? splitRow(rows[first], plan.plans, plan.splitAt, plan.exact) : null;
+    if (table.querySelector("td[rowspan]")) {
+      splitMerges(rows, from, piece);
     }
-    var piece = plans ? splitRow(rows[first], plans, lineOver || rowOver, !!line) : null;
     rows[first].classList.remove("ld-saved-split");
-    if (line && first + 1 < rows.length && hasClass(rows[first + 1], "ld-saved-after")) {
+    if (plan.exact && first + 1 < rows.length && hasClass(rows[first + 1], "ld-saved-after")) {
       // The page starts where Word's did, inside this row, not after it.
       rows[first + 1].classList.remove("ld-saved-row", "ld-saved-after");
     }
     if (piece) {
       // What stayed can still end past the page by the space after its last
       // paragraphs alone.
-      onlySpacingOver(rows[first], over);
+      onlySpacingOver(rows[first], plan.over);
     }
     var rest = table.cloneNode(false);
     Array.prototype.forEach.call(table.children, function (child) {
@@ -1923,7 +1962,7 @@
     });
     var moving = [];
     if (!table.tHead) {
-      for (var header = 0; header < headerRows; header += 1) {
+      for (var header = 0; header < plan.headerRows; header += 1) {
         var repeated = rows[header].cloneNode(true);
         repeated.setAttribute("data-ld-repeated", "");
         repeated.removeAttribute("id");
@@ -1959,7 +1998,11 @@
       }
       copy.appendChild(item.row);
     });
-    queueRows(table, rest, sections.length === 0);
+    // Only article children are refilled by takeRows. An inner
+    // continuation is carried by its parent cell with all its rows.
+    if (table.parentNode.nodeName === "ARTICLE") {
+      queueRows(table, rest, sections.length === 0);
+    }
     table.parentNode.insertBefore(rest, table.nextSibling);
     return rest;
   }
@@ -3279,6 +3322,12 @@
     }
     var same = rest.style.cssText === page.style.cssText;
     if (from.length === 1 && same) {
+      // A short spill can share the next page. When the spill itself
+      // fills a page, joining it consumes the saved heading break and
+      // shifts every following saved start by a page.
+      if (hasClass(first.firstElementChild, "ld-soft-heading")) {
+        return isShort(rest);
+      }
       return true;
     }
     // The two cases below move page breaks that stood before them.
@@ -4127,12 +4176,15 @@
       if (!hasOwnText(element)) {
         return;
       }
-      var stack = getComputedStyle(element).fontFamily;
+      var style = getComputedStyle(element);
+      var stack = style.fontFamily;
       var family = firstFamily(stack);
       var spacing = calibri ? Fixups.standInSpacing(family) : 0;
+      var fallback = !calibri && family.toLowerCase() === "calibri" && style.letterSpacing === "normal" &&
+        /[a-z]/i.test(element.textContent);
       if (spacing) {
         changes.push([element, family, spacing]);
-      } else if (Fixups.monoAdvance(family)) {
+      } else if (fallback || Fixups.monoAdvance(family)) {
         changes.push([element, family, stack]);
       }
     });
@@ -4144,7 +4196,7 @@
         missing.set(change[1], isNaN(installedLineHeight(change[1])));
       }
       if (typeof change[2] === "string" && missing.get(change[1]) && !advances.has(change[2])) {
-        advances.set(change[2], monoStandInSpacing(change[1], change[2]));
+        advances.set(change[2], measureStandInSpacing(change[1], change[2]));
       }
     });
     changes.forEach(function (change) {
@@ -4155,9 +4207,9 @@
     });
   }
 
-  // The letter spacing, in em, that gives the family the stand-in of `stack`
-  // draws the advance of `family`; 0 when the stand-in is not monospaced.
-  function monoStandInSpacing(family, stack) {
+  // Measure the actual substitute once per stack in a contained box.
+  // A separate canvas for Calibri added work before the first screen.
+  function measureStandInSpacing(family, stack) {
     var box = document.createElement("div");
     box.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;" +
       "contain:strict;visibility:hidden";
@@ -4166,6 +4218,18 @@
     probe.style.fontFamily = stack;
     box.appendChild(probe);
     document.body.appendChild(box);
+    if (family.toLowerCase() === "calibri") {
+      // Without Calibri or Carlito, a generic sans face can be much wider.
+      // Spread the difference from Word 365's 372 pt at 12 pt over the
+      // sample from tests/reader/parity/word-widths.ps1, in em.
+      var sample = "The quick brown fox jumps over the lazy dog, then reads 1234567890 pages.";
+      probe.style.fontSize = "12pt";
+      probe.textContent = sample;
+      var width = probe.getBoundingClientRect().width * 0.75;
+      document.body.removeChild(box);
+      return (372 - width) / (12 * sample.length);
+    }
+    // Adjust a fixed advance only if the substitute is monospaced.
     probe.textContent = "0000000000";
     var digits = probe.getBoundingClientRect().width / 10000;
     probe.textContent = "iiiiiiiiii";
@@ -4631,6 +4695,15 @@
           label.start + (line.left - labelTab.left + label.past) / item.info.perPoint :
           (line.left - tabOrigin(item, line)) / item.info.perPoint;
         var stop = nextTabStop(item.info, x);
+        // If the previous field reached the last right stop and the
+        // next default stop leaves no room for text, the tab itself
+        // wraps. Measure it from the new line, not the old field's end.
+        if (item.lastRight && Math.abs(x - item.lastRight) <= TAB_SLACK &&
+            stop.position >= item.info.right - TAB_SLACK) {
+          x = item.info.margin / item.info.perPoint;
+          stop = nextTabStop(item.info, x);
+        }
+        item.lastRight = stop.kind === "r" && stop.position === item.info.last ? stop.position : 0;
         var width = stop.position - x;
         var field = "";
         if (stop.kind !== "l") {
@@ -5154,6 +5227,7 @@
           resolve(null);
           return;
         }
+        var sliceStart = now();
         if (next === 0 && view === "page") {
           candidates = mayBeTallPages(pages);
           keepFieldSources = candidates.length > 0;
@@ -5180,23 +5254,25 @@
             prepareDocumentDom(firstOut, 0, pages.length + added);
           }
         }
-        var batch = later.slice(next, next + BATCH);
-        var out = splitBatch(batch);
-        var fragment = document.createDocumentFragment();
-        out.forEach(function (page) {
-          fragment.appendChild(page);
-        });
-        wrapper.appendChild(fragment);
-        matchWhenNear(out.filter(function (page) {
-          return !page[MATCHED];
-        }));
-        prepareDocumentDom(out, FIRST_BATCH + next + added, pages.length + added);
-        added += out.length - batch.length;
-        // Lay out this batch now. WebKit lays out pages below the window
-        // only when something asks, so without this the whole document was
-        // laid out in one long task when the render finished.
-        void wrapper.offsetHeight;
-        next += batch.length;
+        do {
+          var batch = later.slice(next, next + BATCH);
+          var out = splitBatch(batch);
+          var fragment = document.createDocumentFragment();
+          out.forEach(function (page) {
+            fragment.appendChild(page);
+          });
+          wrapper.appendChild(fragment);
+          matchWhenNear(out.filter(function (page) {
+            return !page[MATCHED];
+          }));
+          prepareDocumentDom(out, FIRST_BATCH + next + added, pages.length + added);
+          added += out.length - batch.length;
+          // Lay out this batch now. WebKit lays out pages below the window
+          // only when something asks, so without this the whole document was
+          // laid out in one long task when the render finished.
+          void wrapper.offsetHeight;
+          next += batch.length;
+        } while (next < later.length && now() - sliceStart < SLICE_MS);
         if (next < later.length) {
           window.requestAnimationFrame(function () {
             window.setTimeout(step, 0);
@@ -5248,7 +5324,7 @@
         meta.push(size);
       }
       if (view === "page") {
-        meta.push(pages === 1 ? t("identity.onePage") : t("identity.pages", { count: pages }));
+        meta.push(Wording ? Wording.pagesText(language, pages) : pages === 1 ? t("identity.onePage") : t("identity.pages", { count: pages }));
       } else {
         meta.push(t("identity.readingView"));
       }
@@ -6932,6 +7008,9 @@
     elements.settingsPanel.querySelectorAll('input[name="settings-language"]').forEach(function (input) {
       input.checked = input.value === languageSetting;
     });
+    elements.settingsPanel.querySelectorAll('input[name="settings-web-editor"]').forEach(function (input) {
+      input.checked = input.value === currentWebEditor;
+    });
   }
 
   function placeSettingsPanel() {
@@ -7013,6 +7092,9 @@
     } else if (input.name === "settings-page") {
       applyPageColor(input.value);
       post({ type: "setPageColor", pageColor: currentPageColor });
+    } else if (input.name === "settings-web-editor") {
+      currentWebEditor = input.value === "google" ? "google" : "word";
+      post({ type: "setWebEditor", webEditor: currentWebEditor });
     } else if (input.name === "settings-language") {
       chooseLanguage(input.value);
     }

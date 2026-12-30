@@ -384,6 +384,20 @@ private:
         std::string data;
     };
 
+    // A picture is written to the package straight from the input when it is
+    // stored there, and from `storage` when it had to be inflated. Its CRC
+    // was checked when it was read, so the writer does not compute it again.
+    struct ImageOutput {
+        std::string name;
+        std::string contentType;
+        std::string storage;
+        std::string_view stored;
+        bool inflated = false;
+        std::uint32_t crc32 = 0;
+
+        std::string_view Data() const { return inflated ? std::string_view(storage) : stored; }
+    };
+
     bool FindMainPart() {
         std::vector<Relationship> root;
         if (!LoadRelationships("", root)) {
@@ -712,12 +726,16 @@ private:
                 continue;
             }
             const ZipEntry* entry = zip_.Find(name);
-            Output output;
+            ImageOutput output;
             output.name = entry->name;
             output.contentType = types_.TypeOf(entry->name);
-            if (!zip_.Read(*entry, output.data, failure_)) {
+            std::string_view data;
+            if (!zip_.View(*entry, data, output.storage, failure_)) {
                 return false;
             }
+            output.inflated = !output.storage.empty() && data.data() == output.storage.data();
+            output.stored = output.inflated ? std::string_view() : data;
+            output.crc32 = entry->crc32;
             imageOutputs_.push_back(std::move(output));
         }
         return true;
@@ -728,7 +746,7 @@ private:
         // extension has the same type; anything else gets an Override.
         std::unordered_map<std::string, std::string> imageDefaults;
         std::unordered_set<std::string> conflicting;
-        for (const Output& image : imageOutputs_) {
+        for (const ImageOutput& image : imageOutputs_) {
             const std::string extension = Extension(image.name);
             const auto inserted = imageDefaults.emplace(extension, image.contentType);
             if (!inserted.second && inserted.first->second != image.contentType) {
@@ -753,27 +771,27 @@ private:
             detail::AppendXmlEscaped(types, entry.second);
             types += "\"/>";
         }
-        const auto addOverride = [&types](const Output& output) {
-            if (output.name.empty() || EndsWith(detail::LowercaseAscii(output.name), ".rels")) {
+        const auto addOverride = [&types](const std::string& name, const std::string& contentType) {
+            if (name.empty() || EndsWith(detail::LowercaseAscii(name), ".rels")) {
                 return;
             }
             types += "<Override PartName=\"/";
-            detail::AppendXmlEscaped(types, output.name);
+            detail::AppendXmlEscaped(types, name);
             types += "\" ContentType=\"";
             detail::AppendXmlEscaped(
-                types, output.contentType.empty() ? "application/xml" : output.contentType);
+                types, contentType.empty() ? "application/xml" : contentType);
             types += "\"/>";
         };
-        addOverride(mainOutput_);
-        addOverride(coreOutput_);
+        addOverride(mainOutput_.name, mainOutput_.contentType);
+        addOverride(coreOutput_.name, coreOutput_.contentType);
         for (const Output& output : outputs_) {
-            addOverride(output);
+            addOverride(output.name, output.contentType);
         }
-        for (const Output& image : imageOutputs_) {
+        for (const ImageOutput& image : imageOutputs_) {
             const std::string extension = Extension(image.name);
             if (extension.empty() || extension == "xml" || extension == "rels" ||
                 conflicting.count(extension) > 0) {
-                addOverride(image);
+                addOverride(image.name, image.contentType);
             }
         }
         types += "</Types>";
@@ -783,9 +801,29 @@ private:
             rootRelationships.push_back(&coreRelationship_);
         }
 
-        detail::StoredZipWriter writer;
+        const std::string rootRelationshipsXml = BuildRelationships(rootRelationships);
+        using detail::StoredZipWriter;
+        std::size_t total = StoredZipWriter::kEndBytes +
+                            StoredZipWriter::EntryBytes("[Content_Types].xml", types.size()) +
+                            StoredZipWriter::EntryBytes("_rels/.rels", rootRelationshipsXml.size()) +
+                            StoredZipWriter::EntryBytes(mainOutput_.name, mainOutput_.data.size());
+        if (!mainRelsOutput_.name.empty()) {
+            total += StoredZipWriter::EntryBytes(mainRelsOutput_.name, mainRelsOutput_.data.size());
+        }
+        if (!coreOutput_.name.empty()) {
+            total += StoredZipWriter::EntryBytes(coreOutput_.name, coreOutput_.data.size());
+        }
+        for (const Output& output : outputs_) {
+            total += StoredZipWriter::EntryBytes(output.name, output.data.size());
+        }
+        for (const ImageOutput& image : imageOutputs_) {
+            total += StoredZipWriter::EntryBytes(image.name, image.Data().size());
+        }
+
+        StoredZipWriter writer;
+        writer.Reserve(total);
         writer.Add("[Content_Types].xml", types);
-        writer.Add("_rels/.rels", BuildRelationships(rootRelationships));
+        writer.Add("_rels/.rels", rootRelationshipsXml);
         writer.Add(mainOutput_.name, mainOutput_.data);
         if (!mainRelsOutput_.name.empty()) {
             writer.Add(mainRelsOutput_.name, mainRelsOutput_.data);
@@ -796,8 +834,9 @@ private:
         for (const Output& output : outputs_) {
             writer.Add(output.name, output.data);
         }
-        for (const Output& image : imageOutputs_) {
-            writer.Add(image.name, image.data);
+        for (ImageOutput& image : imageOutputs_) {
+            writer.Add(image.name, image.Data(), image.crc32);
+            std::string().swap(image.storage);
         }
         result_.sanitizedPackage = writer.Finish();
     }
@@ -822,7 +861,7 @@ private:
     Output mainRelsOutput_;
     Output coreOutput_;
     std::vector<Output> outputs_;
-    std::vector<Output> imageOutputs_;
+    std::vector<ImageOutput> imageOutputs_;
 };
 
 void AppendQuoted(std::string& output, std::string_view value) {
