@@ -38,11 +38,13 @@ Updated with every merge. The next session starts here.
   against 0.4.1 and faster in two, and the same build against itself differed
   by 227 ms of about 2,000. The sum over all documents went from -4.2% to
   +1.0%. None of these runs had a full store.
-- Open: a test that swipes failed once in 3 of 13 runs with the places in
+- Open: a test that swipes failed once in 3 of 14 runs with the places in
   (`ReaderTest.aLongDocumentRendersAndScrollsByTouch`,
   `EquationTest.equationsStayDrawnAfterTurningAndScrolling`,
   `OutlineSheetTest.aFlickByTouchMovesTheHighlight`). Each had also failed once
-  before, in 3 of the 70 runs looked at on other branches. No cause found.
+  before, in 3 of the 70 runs looked at on other branches. In Chromium, 60
+  touches right after a render or a turn all scrolled, before and after this
+  round. No cause found, and this round is not ruled out.
 - `design-screenshots.yml` also runs by hand, against a base.
 
 ## Round 0.4.1 (December 2026)
