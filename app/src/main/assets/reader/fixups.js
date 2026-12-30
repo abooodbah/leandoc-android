@@ -427,6 +427,19 @@
     }
   }
 
+  // The blocks of a body, listed once: walking the XML is the slow part of
+  // pairing it, and nothing here changes it.
+  var blocksOfBody = new WeakMap();
+  function bodyBlocks(xmlBody) {
+    var blocks = blocksOfBody.get(xmlBody);
+    if (!blocks) {
+      blocks = { paragraphs: [], tables: [] };
+      xmlBlocks(xmlBody, false, blocks.paragraphs, blocks.tables);
+      blocksOfBody.set(xmlBody, blocks);
+    }
+    return blocks;
+  }
+
   function modelBlocks(children, paragraphs, tables) {
     for (var index = 0; index < (children || []).length; index += 1) {
       var element = children[index];
@@ -649,11 +662,8 @@
       headerRows: 0,
       cantSplitRows: 0
     };
-    var xmlParagraphs = [];
-    var xmlTables = [];
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, xmlTables);
-    }
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
+    var xmlTables = xmlBody ? bodyBlocks(xmlBody).tables : [];
     var indexes = xmlBody ? coreParagraphIndexes(xmlBody) : null;
     result.paired = !!indexes && xmlParagraphs.length === modelParagraphs.length;
     modelParagraphs.forEach(function (paragraph, position) {
@@ -1106,11 +1116,8 @@
   // taller. Body paragraphs only, paired with the XML.
   function applyEmptyMarkFonts(modelBody, xmlBody, slots) {
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -1184,11 +1191,8 @@
       return 0;
     }
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -1351,11 +1355,8 @@
   // positioned), keeps its size as an empty drawing.
   function reserveVmlSpace(modelBody, xmlBody) {
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -1595,11 +1596,8 @@
       return 0;
     }
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -2212,11 +2210,8 @@
   // Narrow columns wrapped their text and made the rows taller than Word's.
   function fixTableLayouts(modelBody, xmlBody) {
     var modelTables = [];
-    var xmlTables = [];
+    var xmlTables = xmlBody ? bodyBlocks(xmlBody).tables : [];
     modelBlocks(modelBody ? modelBody.children : [], [], modelTables);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, [], xmlTables);
-    }
     if (xmlTables.length !== modelTables.length) {
       return 0;
     }
@@ -2311,11 +2306,8 @@
   function markPageBreakRules(modelBody, xmlBody, stylesRoot, defaultId, fixedHeadings) {
     var counts = { widowOff: 0, keepLines: 0, keepNext: 0 };
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return counts;
     }
@@ -2365,11 +2357,8 @@
 
   function applyContextualSpacing(modelBody, xmlBody, stylesRoot, defaultId) {
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -2505,9 +2494,8 @@
       return 0;
     }
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = bodyBlocks(xmlBody).paragraphs;
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    xmlBlocks(xmlBody, false, xmlParagraphs, []);
     if (xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }

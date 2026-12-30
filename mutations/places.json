@@ -1,0 +1,71 @@
+[
+  {
+    "name": "Tell the page this app keeps no places",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/HostMessages.kt",
+    "old": "        .put(\"places\", true)\n",
+    "new": ""
+  },
+  {
+    "name": "Leave the place out of the document message",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/HostMessages.kt",
+    "old": "\\\"report\\\":$report$place}\"",
+    "new": "\\\"report\\\":$report}\""
+  },
+  {
+    "name": "Take a place of any length",
+    "suite": "jvm",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/ReaderCommand.kt",
+    "old": "?.takeIf { it.length <= MAX_PLACE }",
+    "new": ""
+  },
+  {
+    "name": "Do not ask for the place on pause",
+    "suite": "device",
+    "tests": "ReadingPlacesTest#aPauseSavesThePlaceAtOnce",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "        send(HostMessages.savePlace())\n",
+    "new": ""
+  },
+  {
+    "name": "Save no place",
+    "suite": "device",
+    "tests": "ReadingPlacesTest",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/MainActivity.kt",
+    "old": "                places.remember(it.contentKey, it.name, command.place)\n",
+    "new": "                Unit\n"
+  },
+  {
+    "name": "Trust a display name as a path",
+    "suite": "device",
+    "tests": "ReadingPlacesTest#anotherDocumentWithTheSameNameOpensAtItsTop",
+    "file": "app/src/main/cpp/leandoc_jni.cpp",
+    "old": "places::HashText(ToString(env, name)), false}",
+    "new": "places::HashText(ToString(env, name)), true}"
+  },
+  {
+    "name": "Find no place by the file's name",
+    "suite": "device",
+    "tests": "ReadingPlacesTest",
+    "file": "app/src/main/cpp/leandoc_jni.cpp",
+    "old": "places::HashText(ToString(env, name)), false}",
+    "new": "std::string(), false}"
+  },
+  {
+    "name": "Keep the places when asked to forget them",
+    "suite": "device",
+    "tests": "ReadingPlacesTest#theSettingsForgetEveryPlace",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/ReadingPlaces.kt",
+    "old": "        file.delete()\n",
+    "new": ""
+  },
+  {
+    "name": "Stop at a store that cannot be read",
+    "suite": "device",
+    "tests": "ReadingPlacesTest#aDamagedStoreNeverStopsADocument",
+    "file": "app/src/main/kotlin/io/github/abooodbah/leandoc/ReadingPlaces.kt",
+    "old": "    } catch (error: IOException) {\n        ByteArray(0)\n    } catch",
+    "new": "    } catch"
+  }
+]

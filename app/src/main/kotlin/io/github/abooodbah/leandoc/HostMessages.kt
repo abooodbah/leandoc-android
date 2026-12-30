@@ -31,6 +31,7 @@ object HostMessages {
         .put("version", version)
         .put("editor", JSONObject().put("kind", "app").put("label", editorLabel))
         .put("tabs", false)
+        .put("places", true)
         .put("language", language)
         .put("systemLanguage", systemLanguage)
         .toString()
@@ -47,11 +48,11 @@ object HostMessages {
 
     fun empty(): String = """{"type":"empty","recent":[]}"""
 
-    /** [report] is the core's JSON report, inserted as it is. */
+    /** [report] is the core's JSON report and [place] ReadingPlaces.find's answer, both inserted as they are. */
     fun document(generation: Long, fileName: String, packageUrl: String, report: String, place: String = ""): String =
         "{\"type\":\"document\",\"tab\":$TAB,\"generation\":$generation," +
             "\"fileName\":${JSONObject.quote(fileName)},\"displayPath\":${JSONObject.quote(fileName)}," +
-            "\"packageUrl\":${JSONObject.quote(packageUrl)},\"report\":$report}"
+            "\"packageUrl\":${JSONObject.quote(packageUrl)},\"report\":$report$place}"
 
     fun fallback(generation: Long, fileName: String, report: String): String =
         "{\"type\":\"fallback\",\"tab\":$TAB,\"generation\":$generation," +
@@ -62,9 +63,9 @@ object HostMessages {
     fun closeSheet(): String = """{"type":"closeSheet"}"""
 
     /** Asks for the reading place before the app may be stopped. The page answers with "place", or not at all. */
-    fun savePlace(): String = "{}"
+    fun savePlace(): String = """{"type":"savePlace"}"""
 
-    fun placesCleared(ok: Boolean): String = "{}"
+    fun placesCleared(ok: Boolean): String = """{"type":"placesCleared","ok":$ok}"""
 
     /** For android-host.js: whether the system is dark, which System shows. */
     fun systemScheme(dark: Boolean): String = """{"type":"systemScheme","dark":$dark}"""

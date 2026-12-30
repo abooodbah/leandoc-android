@@ -39,6 +39,7 @@ sealed interface ReaderCommand {
 
     companion object {
         private const val MAX_LINK = 8192
+        private const val MAX_PLACE = 64
         private val TIMED_ACTIONS = setOf("find", "zoom", "theme", "resize", "scheme")
 
         fun parse(text: String): ReaderCommand? {
@@ -72,6 +73,9 @@ sealed interface ReaderCommand {
                 "renderFailed" -> generationOf(message)?.let {
                     RenderFailed(it, message.optString("message").take(500))
                 }
+                "place" -> (message.opt("place") as? String)?.takeIf { it.length <= MAX_PLACE }
+                    ?.let { place -> generationOf(message)?.let { Place(it, place) } }
+                "clearPlaces" -> ClearPlaces
                 "sheet" -> (message.opt("open") as? Boolean)?.let { Sheet(it) }
                 // A name from a later version follows the phone, as on the page.
                 "setLanguage" -> (message.opt("language") as? String)?.let { SetLanguage(InterfaceLanguage.settingName(it)) }

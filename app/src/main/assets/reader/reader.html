@@ -243,6 +243,12 @@
         <label class="settings-choice"><input type="radio" name="settings-language" value="ru" /><span lang="ru">Русский</span></label>
       </fieldset>
 
+      <div id="settingsPlaces" class="settings-group" role="group" aria-labelledby="settingsPlacesLabel" hidden>
+        <span id="settingsPlacesLabel" class="settings-label" data-i18n="places.label">Reading positions</span>
+        <p id="settingsPlacesNote" class="settings-note" data-i18n="places.note">LeanDoc remembers where you stopped in each document, on this device only. It keeps no text from the documents.</p>
+        <button id="settingsPlacesClear" class="button button-ghost" type="button" aria-describedby="settingsPlacesNote" data-i18n="places.clear">Forget all reading positions</button>
+      </div>
+
       <fieldset id="settingsUpdates" class="settings-group" hidden>
         <legend data-i18n="settings.updates">Updates</legend>
         <label class="settings-choice"><input id="settingsUpdateCheck" type="checkbox" aria-describedby="settingsUpdateNote" /><span data-i18n="settings.updateCheck">Check for a new version once a day</span></label>

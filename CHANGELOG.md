@@ -7,6 +7,11 @@ versioning. Each entry is also the text of that version's GitHub release.
 
 ### Added
 
+- LeanDoc opens a document where you stopped reading it, in page view and
+  reading view, also after Android closed the app or the file was edited
+  since. It remembers the last 1,000 documents on your phone only, without
+  their names or text. **Forget all reading positions** in the settings
+  sheet removes them.
 - The interface in Russian, with the desktop's words. The settings sheet's
   Language choice has Русский, and a phone set to Russian gets it with
   System. As in Chinese and Japanese, the few sentences that only the Android
@@ -18,6 +23,10 @@ versioning. Each entry is also the text of that version's GitHub release.
   Word's page breaks more often in long documents, with tables inside tables,
   merged columns, contents tabs and row heights. Documents with many pictures
   are read with less memory, and very long documents open sooner.
+- Switching between page view and reading view keeps the line at the top of the
+  window. Before, it kept the share of the document's height.
+- Pages with numbered lists are laid out when they come near the window, as
+  other pages are.
 
 ## [0.4.1] - 2026-12-20
 

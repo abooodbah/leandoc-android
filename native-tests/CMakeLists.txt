@@ -8,7 +8,7 @@ set(FIXTURES ${CMAKE_CURRENT_SOURCE_DIR}/../app/src/androidTest/assets/fixtures)
 
 add_library(leandoc_core STATIC
     ${CPP}/core/Cfb.cpp ${CPP}/core/DocCore.cpp ${CPP}/core/Links.cpp
-    ${CPP}/core/Odt.cpp ${CPP}/core/Word.cpp ${CPP}/core/Xml.cpp ${CPP}/core/Zip.cpp
+    ${CPP}/core/Odt.cpp ${CPP}/core/Places.cpp ${CPP}/core/Word.cpp ${CPP}/core/Xml.cpp ${CPP}/core/Zip.cpp
     ${CPP}/miniz/miniz.c ${CPP}/pugixml/pugixml.cpp)
 target_include_directories(leandoc_core PUBLIC ${CPP})
 target_include_directories(leandoc_core SYSTEM PUBLIC ${CPP}/miniz ${CPP}/pugixml)
@@ -21,5 +21,9 @@ add_executable(leandoc_core_tests CoreTests.cpp TestZip.cpp)
 target_include_directories(leandoc_core_tests PRIVATE ${FIXTURES})
 target_link_libraries(leandoc_core_tests PRIVATE leandoc_core)
 
+add_executable(leandoc_places_tests PlacesTests.cpp)
+target_link_libraries(leandoc_places_tests PRIVATE leandoc_core)
+
 enable_testing()
 add_test(NAME leandoc-core COMMAND leandoc_core_tests ${FIXTURES})
+add_test(NAME leandoc-places COMMAND leandoc_places_tests ${FIXTURES})

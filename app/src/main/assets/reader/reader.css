@@ -1542,9 +1542,9 @@ body {
   content: "";
 }
 
-/* Pages are rendered lazily, except pages with list numbering: the style
-   containment that content-visibility implies would scope CSS counters to
-   the page and restart every list. */
+/* Pages are rendered lazily. The style containment that content-visibility
+   implies scopes CSS counters to the page, so reader.js gives each page the
+   list numbers it starts at (carryListCounters). */
 #docBody .docx-wrapper > section.docx.ld-lazy {
   content-visibility: auto;
   contain-intrinsic-size: auto 816px auto 1056px;

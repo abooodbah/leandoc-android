@@ -12,6 +12,7 @@
 #include "core/Cfb.h"
 #include "core/Failure.h"
 #include "core/Odt.h"
+#include "core/Places.h"
 #include "core/Word.h"
 #include "core/Xml.h"
 #include "core/Zip.h"
@@ -923,6 +924,22 @@ void OpenOpenDocumentText(
     result.equations = converted.equations;
 }
 
+// The names, sizes and checksums of the archive's parts, as its directory
+// lists them. Nothing is read again for the key, and a file packed anew with
+// the same parts keeps it.
+std::string ContentKey(const ZipReader& zip) {
+    std::string listing;
+    for (const ZipEntry& entry : zip.Entries()) {
+        listing += entry.name;
+        listing += '\n';
+        listing += std::to_string(entry.uncompressedSize);
+        listing += ' ';
+        listing += std::to_string(entry.crc32);
+        listing += '\n';
+    }
+    return places::HashText(listing);
+}
+
 OpenResult OpenUnchecked(std::string_view bytes, const Limits& limits) {
     OpenResult result;
     Failure failure;
@@ -948,6 +965,7 @@ OpenResult OpenUnchecked(std::string_view bytes, const Limits& limits) {
             const FileKind kind = ClassifyZip(zip, limits, types, failure);
             if (!failure.Failed()) {
                 result.kind = kind;
+                result.contentKey = ContentKey(zip);
                 if (kind == FileKind::NotADocument) {
                     failure.Set(
                         "missing-main-part",
@@ -970,6 +988,7 @@ OpenResult OpenUnchecked(std::string_view bytes, const Limits& limits) {
         result.features.clear();
         result.outline.clear();
         result.properties = {};
+        result.contentKey.clear();
         return result;
     }
     result.ok = true;

@@ -63,7 +63,12 @@ API 26 and API 34 emulators.
 
 The app requests no permissions, including no network permission. Files are
 read with the access the opening app grants and are never changed. Macros
-are never run. The settings sheet's two links, "Source and issues" (this
+are never run. LeanDoc keeps two things in its own storage: your settings,
+and where you stopped in each of the last 1,000 documents. A place is a
+paragraph number, a character number and a short hash of that paragraph, kept
+under a hash of the document's part list and one of its file name; no name or
+text is in it. **Forget all reading positions** in the settings sheet removes
+the places, and uninstalling removes both. The settings sheet's two links, "Source and issues" (this
 repository) and "Other Lean apps", open in another app such as the browser;
 nothing loads inside LeanDoc.
 
