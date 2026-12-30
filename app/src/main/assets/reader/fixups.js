@@ -427,6 +427,19 @@
     }
   }
 
+  // The blocks of a body, listed once: walking the XML is the slow part of
+  // pairing it, and nothing here changes it.
+  var blocksOfBody = new WeakMap();
+  function bodyBlocks(xmlBody) {
+    var blocks = blocksOfBody.get(xmlBody);
+    if (!blocks) {
+      blocks = { paragraphs: [], tables: [] };
+      xmlBlocks(xmlBody, false, blocks.paragraphs, blocks.tables);
+      blocksOfBody.set(xmlBody, blocks);
+    }
+    return blocks;
+  }
+
   function modelBlocks(children, paragraphs, tables) {
     for (var index = 0; index < (children || []).length; index += 1) {
       var element = children[index];
@@ -649,11 +662,8 @@
       headerRows: 0,
       cantSplitRows: 0
     };
-    var xmlParagraphs = [];
-    var xmlTables = [];
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, xmlTables);
-    }
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
+    var xmlTables = xmlBody ? bodyBlocks(xmlBody).tables : [];
     var indexes = xmlBody ? coreParagraphIndexes(xmlBody) : null;
     result.paired = !!indexes && xmlParagraphs.length === modelParagraphs.length;
     modelParagraphs.forEach(function (paragraph, position) {
@@ -1106,11 +1116,8 @@
   // taller. Body paragraphs only, paired with the XML.
   function applyEmptyMarkFonts(modelBody, xmlBody, slots) {
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -1184,11 +1191,8 @@
       return 0;
     }
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -1351,11 +1355,8 @@
   // positioned), keeps its size as an empty drawing.
   function reserveVmlSpace(modelBody, xmlBody) {
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -1595,11 +1596,8 @@
       return 0;
     }
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -1851,6 +1849,12 @@
           return;
         }
         if (child.type === "tab") {
+          // A tab alone should not raise the line above the text size
+          // set by fitParagraphsToRuns. Keep smaller tabs and mixed runs.
+          var size = parent.cssStyle && parent.cssStyle["font-size"];
+          if (parent.type === "run" && parent.children.length === 1 && /^\d+(?:\.\d+)?pt$/.test(size)) {
+            parent.cssStyle["font-size"] = "min(1em, " + size + ")";
+          }
           parent.children[index] = { type: "run", className: TAB_CLASS, children: [{ type: "text", text: "\u2003" }] };
           found = true;
           marked += 1;
@@ -1943,7 +1947,7 @@
       }
       return null;
     }
-    // Only a level with a paragraph whose text starts with a tab of its own
+    // A level with a paragraph whose text starts with a tab of its own
     // gets the label's tab, on each of its paragraphs (the label's suffix
     // belongs to the level). A plain numbered list keeps docx-preview's
     // label: a tab run per item cost a 300-page report about 4 MiB.
@@ -1952,6 +1956,17 @@
     // tab and space after "I." collapsed, and "I.Introduction" lost the
     // 7.8 pt Word leaves (the text goes to the next stop past the label).
     var ownTab = {};
+    // A compound label without explicit stops tabs to the hanging
+    // indent. A space after 12.3.1 let an extra word fit. Levels with
+    // explicit stops need their own stop selection and keep the rules
+    // below.
+    Object.keys(levels).forEach(function (key) {
+      var level = levels[key][0];
+      if (!(levelTabs[key] && levelTabs[key].length) && /%[1-9][^%]*%[1-9]/.test(level.levelText) &&
+          parseFloat((level.pStyle || {})["text-indent"]) < 0) {
+        ownTab[key] = true;
+      }
+    });
     eachModelElement(roots, function (element) {
       if (element.type === "paragraph") {
         var key = numberingKey(element);
@@ -2013,6 +2028,14 @@
       var styled = styleStops(element.styleName);
       var stops = mergeTabStops(element.numbering ? overlayTabStops(styled, ownLevel) : overlayTabStops(ownLevel, styled),
         element.tabs);
+      // Word takes the first applicable direct stop in file order.
+      // A nearer left stop listed after a right stop cannot win. The
+      // hanging indent is still an implicit stop in tabParagraph.
+      if (element.tabs && element.tabs.length === 2 && element.tabs[0].style === "right" &&
+          element.tabs[1].style === "left" && stops.length === 2 &&
+          stops[0].kind === "r" && stops[1].kind === "l" && stops[0].twips > stops[1].twips) {
+        stops.pop();
+      }
       var token = tabStopsToken(stops);
       if (token) {
         addClass(element, token);
@@ -2187,11 +2210,8 @@
   // Narrow columns wrapped their text and made the rows taller than Word's.
   function fixTableLayouts(modelBody, xmlBody) {
     var modelTables = [];
-    var xmlTables = [];
+    var xmlTables = xmlBody ? bodyBlocks(xmlBody).tables : [];
     modelBlocks(modelBody ? modelBody.children : [], [], modelTables);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, [], xmlTables);
-    }
     if (xmlTables.length !== modelTables.length) {
       return 0;
     }
@@ -2201,6 +2221,11 @@
       if (getAttr(properties && childNamed(properties, "tblLayout"), "type") === "fixed") {
         modelTables[position].cssStyle = modelTables[position].cssStyle || {};
         modelTables[position].cssStyle["table-layout"] = "fixed";
+        // Fixed columns cannot widen when body text is unkerned. Keep
+        // their previous pair spacing so a near-full line stays put.
+        if (modelBody.cssStyle && modelBody.cssStyle["font-kerning"] === "none") {
+          modelTables[position].cssStyle["font-kerning"] = "auto";
+        }
         fixed += 1;
       }
     });
@@ -2278,17 +2303,15 @@
   // survey whose references set nothing moved a three-line reference whole
   // rather than leave its first line at a page's foot), ld-keep-lines where
   // the paragraph is not split, ld-keep-next where it stays with the next.
-  function markPageBreakRules(modelBody, xmlBody, stylesRoot, defaultId) {
+  function markPageBreakRules(modelBody, xmlBody, stylesRoot, defaultId, fixedHeadings) {
     var counts = { widowOff: 0, keepLines: 0, keepNext: 0 };
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return counts;
     }
+    var outline, before, auto;
     var widow = paragraphFlagResolver(stylesRoot, "widowControl");
     var keepLines = paragraphFlagResolver(stylesRoot, "keepLines");
     var keepNext = paragraphFlagResolver(stylesRoot, "keepNext");
@@ -2308,6 +2331,17 @@
       if (keepNext(element, style) === true) {
         addClass(model, "ld-keep-next");
         counts.keepNext += 1;
+        if (fixedHeadings && firstPageBreak(model)) {
+          if (!outline) {
+            outline = spacingAttributeResolver(stylesRoot, "val", "outlineLvl");
+            before = spacingAttributeResolver(stylesRoot, "before");
+            auto = spacingAttributeResolver(stylesRoot, "beforeAutospacing");
+          }
+          if (parseInt(outline(element, style), 10) < 9 && parseInt(before(element, style), 10) > 0 &&
+              !isOnValue(auto(element, style))) {
+            fixedHeadings.add(model);
+          }
+        }
       }
     });
     return counts;
@@ -2323,11 +2357,8 @@
 
   function applyContextualSpacing(modelBody, xmlBody, stylesRoot, defaultId) {
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = xmlBody ? bodyBlocks(xmlBody).paragraphs : [];
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    if (xmlBody) {
-      xmlBlocks(xmlBody, false, xmlParagraphs, []);
-    }
     if (!xmlBody || xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -2463,9 +2494,8 @@
       return 0;
     }
     var modelParagraphs = [];
-    var xmlParagraphs = [];
+    var xmlParagraphs = bodyBlocks(xmlBody).paragraphs;
     modelBlocks(modelBody ? modelBody.children : [], modelParagraphs, []);
-    xmlBlocks(xmlBody, false, xmlParagraphs, []);
     if (xmlParagraphs.length !== modelParagraphs.length) {
       return 0;
     }
@@ -2726,7 +2756,7 @@
     return count;
   }
 
-  function markSavedPageStarts(body, styles) {
+  function markSavedPageStarts(body, styles, fixedHeadings) {
     var byId = {};
     (styles || []).forEach(function (style) {
       if (style && style.id) {
@@ -2772,6 +2802,30 @@
       afterSection = !!block.sectionProps && nextSectionType.get(block) !== "continuous";
       afterPageBreak = !!found && found.kind === "page" &&
         !shows(found.inner.slice(found.at + 1).concat(children.slice(found.child + 1)));
+      // docx-preview copies a paragraph onto the next page if a run
+      // follows its manual break. Formatting alone needs no new line.
+      if (afterPageBreak && found.child + 1 < children.length && found.at === found.inner.length - 1 &&
+          children.slice(found.child + 1).every(function (run) {
+            return run.type === "run" && !(run.children && run.children.length);
+          })) {
+        children.length = found.child + 1;
+      }
+      // docx-preview has already ended the page at the break. A line
+      // for the break alone can overflow onto a second, empty page.
+      if (afterPageBreak && children.length === 1 && found.inner.length === 1 &&
+          !block.numbering && !block.sectionProps && children[0].type === "run") {
+        block.cssStyle = block.cssStyle || {};
+        block.cssStyle.display = "none";
+        // For a directly spaced, unnumbered title the standalone
+        // break already separates it from the previous text. Leave
+        // list spacing, inherited margins and inline breaks alone.
+        var title = blocks[index + 1];
+        if (title && title.type === "paragraph" && !title.numbering && title.cssStyle &&
+            parseFloat(title.cssStyle["margin-top"]) > 0 && /\bld-keep-next\b/.test(title.className) &&
+            /\bld-keep-lines\b/.test(title.className) && !/\bld-auto-top\b/.test(title.className)) {
+          title.cssStyle["margin-top"] = "0pt";
+        }
+      }
       // docx-preview starts a page at a section break only where the page
       // size changes; in Word every section but a continuous one starts on a
       // new page, so such sections ran on from each other. A page break at
@@ -2789,6 +2843,11 @@
         found.inner.splice(found.at, 1);
         stats.dropped += 1;
       } else if (!newPage && !newSection) {
+        // Word drops fixed space before a heading at a soft page top.
+        // Keep the margin if earlier text flows onto this page.
+        if (fixedHeadings.has(block) && !shows(children.slice(0, found.child).concat(found.inner.slice(0, found.at)))) {
+          addClass(block, "ld-soft-heading");
+        }
         pending = { type: "bookmarkStart", name: SAVED_PAGE_START + stats.marked };
         stats.marked += 1;
         // The bookmark goes where docx-preview starts the next page, without
@@ -3144,6 +3203,25 @@
     var xmlRoot = xmlDocument && (xmlDocument.documentElement || xmlDocument.firstElementChild);
     var xmlBody = xmlRoot ? childNamed(xmlRoot, "body") : null;
     var modelBody = doc.documentPart && doc.documentPart.body;
+    // Word leaves pairs unkerned unless w:kern supplies a size threshold.
+    // Chrome's automatic kerning can pull a word onto the previous line.
+    // Leave documents with explicit run or style thresholds alone.
+    function hasKerning(part) {
+      var root = partRoot(part);
+      return root && root.getElementsByTagNameNS("*", "kern")[0];
+    }
+    if (modelBody && xmlBody && doc.parts && !doc.parts.some(function (part) {
+      return part !== doc.numberingPart && hasKerning(part);
+    })) {
+      modelBody.cssStyle = modelBody.cssStyle || {};
+      modelBody.cssStyle["font-kerning"] = "none";
+      // Numbering run properties apply to the generated labels only.
+      if (hasKerning(doc.numberingPart)) {
+        (numberings || []).forEach(function (level) {
+          level.rStyle["font-kerning"] = "auto";
+        });
+      }
+    }
     stats.fixedTables = fixTableLayouts(modelBody, xmlBody);
     // The mark's size reaches only the paragraph's own font, and so its runs
     // keep theirs only when a docDefaults rule sizes every span.
@@ -3215,14 +3293,15 @@
       defaultParagraph && defaultParagraph.id);
     stats.contextualSpacing = applyContextualSpacing(modelBody, xmlBody, partRoot(doc.stylesPart),
       defaultParagraph && defaultParagraph.id);
+    var fixedHeadings = new Set();
     var rules = markPageBreakRules(modelBody, xmlBody, partRoot(doc.stylesPart),
-      defaultParagraph && defaultParagraph.id);
+      defaultParagraph && defaultParagraph.id, fixedHeadings);
     stats.widowControlOff = rules.widowOff;
     stats.keepLines = rules.keepLines;
     stats.keepNext = rules.keepNext;
     stats.floats = floatTextBoxes(modelBody, xmlBody);
     stats.reservedPictures = reserveVmlSpace(modelBody, xmlBody);
-    var saved = markSavedPageStarts(modelBody, styles);
+    var saved = markSavedPageStarts(modelBody, styles, fixedHeadings);
     stats.savedPageStarts = saved.marked;
     stats.droppedPageStarts = saved.dropped;
     stats.sectionPageBreaks = saved.sectionBreaks;

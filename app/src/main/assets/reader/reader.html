@@ -214,6 +214,13 @@
         <label class="settings-choice"><input type="radio" name="settings-page" value="theme" /><span data-i18n="settings.themeColours">The theme's colours</span></label>
       </fieldset>
 
+      <fieldset id="settingsWebEditor" class="settings-group" hidden>
+        <legend data-i18n="settings.webEditor">Web editor</legend>
+        <label class="settings-choice"><input type="radio" name="settings-web-editor" value="word" aria-describedby="settingsWebEditorNote" /><span data-i18n="settings.webEditorWord">Word for the web</span></label>
+        <label class="settings-choice"><input type="radio" name="settings-web-editor" value="google" aria-describedby="settingsWebEditorNote" /><span data-i18n="settings.webEditorGoogle">Google Docs</span></label>
+        <p id="settingsWebEditorNote" class="settings-note" data-i18n="settings.webEditorNote">Opened in your browser when no desktop editor is found. You upload the file there yourself.</p>
+      </fieldset>
+
       <div class="settings-group settings-zoom" role="group" aria-labelledby="settingsZoomLabel">
         <span id="settingsZoomLabel" class="settings-label" data-i18n="zoom.label">Zoom</span>
         <button id="settingsZoomOut" class="panel-button" type="button" aria-label="Zoom out" data-i18n-aria-label="zoom.out">
@@ -233,7 +240,14 @@
         <label class="settings-choice"><input type="radio" name="settings-language" value="en" /><span lang="en">English</span></label>
         <label class="settings-choice"><input type="radio" name="settings-language" value="zh-CN" /><span lang="zh-CN">简体中文</span></label>
         <label class="settings-choice"><input type="radio" name="settings-language" value="ja" /><span lang="ja">日本語</span></label>
+        <label class="settings-choice"><input type="radio" name="settings-language" value="ru" /><span lang="ru">Русский</span></label>
       </fieldset>
+
+      <div id="settingsPlaces" class="settings-group" role="group" aria-labelledby="settingsPlacesLabel" hidden>
+        <span id="settingsPlacesLabel" class="settings-label" data-i18n="places.label">Reading positions</span>
+        <p id="settingsPlacesNote" class="settings-note" data-i18n="places.note">LeanDoc remembers where you stopped in each document, on this device only. It keeps no text from the documents.</p>
+        <button id="settingsPlacesClear" class="button button-ghost" type="button" aria-describedby="settingsPlacesNote" data-i18n="places.clear">Forget all reading positions</button>
+      </div>
 
       <fieldset id="settingsUpdates" class="settings-group" hidden>
         <legend data-i18n="settings.updates">Updates</legend>

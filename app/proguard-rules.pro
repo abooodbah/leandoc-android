@@ -3,5 +3,5 @@
 
 # Created from native code (leandoc_jni.cpp).
 -keep class io.github.abooodbah.leandoc.OpenedDocument {
-    <init>(byte[], byte[]);
+    <init>(byte[], byte[], byte[]);
 }

@@ -71,6 +71,8 @@ class MainActivity : Activity() {
             val generation: Long,
             val report: String,
             @Volatile var packageBytes: ByteArray?,
+            val contentKey: ByteArray,
+            val place: String,
         ) : Shown
 
         /**
@@ -85,6 +87,8 @@ class MainActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private val main = Handler(Looper.getMainLooper())
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
+    private lateinit var places: ReadingPlaces
 
     private var webView: WebView? = null
     private var port: WebMessagePort? = null
@@ -129,6 +133,7 @@ class MainActivity : Activity() {
         // Settings from 0.3.0 have no language: the app follows the phone.
         language = InterfaceLanguage.settingName(prefs.getString(KEY_LANGUAGE, null))
         strings = localized()
+        places = ReadingPlaces(filesDir)
 
         root = FrameLayout(this)
         setContentView(root)
@@ -158,6 +163,13 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openFrom(intent)
+    }
+
+    // The app may be stopped at any time from here. The page answers with a
+    // place it has not sent yet.
+    override fun onPause() {
+        send(HostMessages.savePlace())
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -263,7 +275,7 @@ class MainActivity : Activity() {
         val report = String(opened.report, Charsets.UTF_8)
         val packageBytes = opened.packageBytes
         return if (packageBytes != null) {
-            Shown.Document(name, generation, report, packageBytes)
+            Shown.Document(name, generation, report, packageBytes, opened.contentKey, places.find(opened.contentKey, name))
         } else {
             Shown.Fallback(name, generation) { report }
         }
@@ -468,6 +480,10 @@ class MainActivity : Activity() {
             is ReaderCommand.RenderFailed -> if (awaitingFirstRender) reportDrawn()
             is ReaderCommand.Timing -> Log.i(TIMING, "action ${command.action} ${command.ms} ms")
             is ReaderCommand.Sheet -> setSheetOpen(command.open)
+            is ReaderCommand.Place -> (shown as? Shown.Document)?.takeIf { it.generation == command.generation }?.let {
+                places.remember(it.contentKey, it.name, command.place)
+            }
+            ReaderCommand.ClearPlaces -> places.clear { ok -> main.post { send(HostMessages.placesCleared(ok)) } }
             is ReaderCommand.SetLanguage -> {
                 // The page has already switched. The app's own strings follow:
                 // its labels on the page, and a failure on screen is sent again.
@@ -496,7 +512,7 @@ class MainActivity : Activity() {
                 source?.let(::open)
             } else {
                 phase("document sent")
-                send(HostMessages.document(current.generation, current.name, ReaderAssets.packageUrl(current.generation), current.report))
+                send(HostMessages.document(current.generation, current.name, ReaderAssets.packageUrl(current.generation), current.report, current.place))
             }
             is Shown.Fallback -> {
                 send(HostMessages.fallback(current.generation, current.name, current.report(strings)))
@@ -646,7 +662,7 @@ class MainActivity : Activity() {
     /**
      * The language Android picks for the app from the phone's languages, as
      * the page names it: "zh-CN" when values-zh-rCN applies (zh-CN, zh-SG,
-     * zh-Hans, zh), "ja" when values-ja applies, otherwise "en". The
+     * zh-Hans, zh), "ja" when values-ja applies, "ru" when values-ru does, otherwise "en". The
      * activity's own resources are never given the chosen language, so they
      * keep following the phone.
      */

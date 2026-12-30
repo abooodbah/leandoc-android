@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
@@ -28,8 +29,17 @@ object Reader {
             .setClass(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
-    fun open(name: String, type: String = DOCX): ActivityScenario<MainActivity> =
-        ActivityScenario.launch(viewIntent(FixtureProvider.uri(name), type))
+    /** Where the app keeps the reading places. */
+    val placesFile = java.io.File(context.filesDir, "places.txt")
+
+    /**
+     * Opens a document in a new activity. A test starts at the top unless it
+     * says [keepPlaces]: an earlier test may have left the document further on.
+     */
+    fun open(name: String, type: String = DOCX, keepPlaces: Boolean = false): ActivityScenario<MainActivity> {
+        if (!keepPlaces) placesFile.delete()
+        return ActivityScenario.launch(viewIntent(FixtureProvider.uri(name), type))
+    }
 
     fun webView(scenario: ActivityScenario<MainActivity>): WebView {
         var view: WebView? = null
@@ -71,7 +81,7 @@ object Reader {
     }
 
     fun waitForDocument(scenario: ActivityScenario<MainActivity>, timeoutMs: Long = 45_000) =
-        waitFor(scenario, "$RENDERED && !document.getElementById('readerPane').hidden", timeoutMs)
+        waitFor(scenario, "$RECORD$RENDERED && !document.getElementById('readerPane').hidden", timeoutMs)
 
     /** The empty page or a fallback page: anything shown instead of a document. */
     fun waitForState(scenario: ActivityScenario<MainActivity>) =
@@ -88,6 +98,7 @@ object Reader {
 
     /** A finger swipe up across the middle of the WebView, as a reader scrolls. */
     fun swipeUp(scenario: ActivityScenario<MainActivity>) {
+        if (RECORD.isNotEmpty()) Log.d("LeanDocPage", "LOG REC swipe sent (0)")
         val view = webView(scenario)
         var activity: MainActivity? = null
         scenario.onActivity { activity = it }
@@ -175,6 +186,63 @@ object Reader {
     /** The WebView major version, or 0 when there is none. */
     val webViewMajor: Int
         get() = WebViewSupport.majorVersion(WebView.getCurrentWebViewPackage()?.versionName) ?: 0
+
+    /**
+     * With the runner's argument "record", notes in the log what moves the
+     * document: touches, scrolls, long tasks, and each time a script sets the
+     * position, with who did. It goes in with the first look at the page, so
+     * nothing comes between a drawn document and a test's first touch.
+     */
+    private val RECORD: String =
+        if (InstrumentationRegistry.getArguments().getString("record") == null) "" else """((function () {
+            var s = document.getElementById('docScroller');
+            if (!s || window.recording) return;
+            window.recording = true;
+            function note(text) {
+                console.log('REC ' + Math.round(performance.now()) + ' ' + text);
+            }
+            function where() { return Math.round(s.scrollTop) + ' of ' + (s.scrollHeight - s.clientHeight); }
+            function who() {
+                return new Error().stack.split('\n').slice(3, 7).map(function (line) {
+                    return line.trim().replace(/^at /, '').replace(/https?:\S*\//, '');
+                }).join(' < ');
+            }
+            var own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+            Object.defineProperty(s, 'scrollTop', {
+                configurable: true,
+                get: function () { return own.get.call(s); },
+                set: function (value) {
+                    var before = own.get.call(s);
+                    own.set.call(s, value);
+                    note('SET ' + Math.round(before) + ' to ' + Math.round(own.get.call(s)) + ' by ' + who());
+                }
+            });
+            ['scrollTo', 'scrollBy', 'scroll', 'scrollIntoView'].forEach(function (name) {
+                var plain = Element.prototype[name];
+                Element.prototype[name] = function () {
+                    var before = own.get.call(s);
+                    var result = plain.apply(this, arguments);
+                    note('SET ' + Math.round(before) + ' to ' + Math.round(own.get.call(s)) + ' by ' + name + ' < ' + who());
+                    return result;
+                };
+            });
+            var moves = 0;
+            ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function (type) {
+                window.addEventListener(type, function () {
+                    if (type === 'touchmove') { moves += 1; return; }
+                    note(type + ' at ' + where() + (type === 'touchstart' ? '' : ' after ' + moves + ' moves'));
+                    moves = 0;
+                }, { capture: true, passive: true });
+            });
+            s.addEventListener('scroll', function () { note('scroll ' + where()); }, { passive: true });
+            window.addEventListener('resize', function () { note('resize at ' + where()); });
+            new PerformanceObserver(function (list) {
+                list.getEntries().forEach(function (task) {
+                    note('long task ' + Math.round(task.duration) + ' ms from ' + Math.round(task.startTime));
+                });
+            }).observe({ entryTypes: ['longtask'] });
+            note('recording at ' + where() + ', ' + document.documentElement.dataset.renderState);
+        })() || true) && """
 
     private const val RENDERED = "document.documentElement.dataset.renderState === 'ready'"
     private const val STATE =

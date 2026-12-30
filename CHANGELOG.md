@@ -3,6 +3,41 @@
 All notable changes to LeanDoc for Android. The project follows semantic
 versioning. Each entry is also the text of that version's GitHub release.
 
+## [Unreleased]
+
+### Added
+
+- LeanDoc opens a document where you stopped reading it, in page view and
+  reading view, also after Android closed the app or the file was edited
+  since. It remembers the last 1,000 documents on your phone only, without
+  their names or text. **Forget all reading positions** in the settings
+  sheet removes them.
+- The interface in Russian, with the desktop's words. The settings sheet's
+  Language choice has Русский, and a phone set to Russian gets it with
+  System. As in Chinese and Japanese, the few sentences that only the Android
+  app has are in English.
+
+### Changed
+
+- The reader and core are those of LeanDoc desktop 0.7.1. Page view follows
+  Word's page breaks more often in long documents, with tables inside tables,
+  merged columns, contents tabs and row heights.
+- All pages of a very long document are ready sooner: a 300-page document after
+  2.8 seconds instead of 4.2 on the test emulator, read from the screen. Its
+  first page appears when it did before.
+- Switching between page view and reading view keeps the line at the top of the
+  window. Before, it kept the share of the document's height.
+- Pages with numbered lists are laid out when they come near the window, as
+  other pages are.
+- Find highlights matches when their page comes near the window.
+
+### Fixed
+
+- A document opened with the Open button while another was on screen started as
+  far down as that one was scrolled.
+- Switching back to page view from the middle of a document without saved page
+  breaks could put the text of several pages on one page and hide most of it.
+
 ## [0.4.1] - 2026-12-20
 
 LeanDoc for Android 0.4.1 moves the contents button to a round button at the

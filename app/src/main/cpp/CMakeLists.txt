@@ -6,7 +6,7 @@ project(leandoc C CXX)
 add_library(leandoc SHARED
     leandoc_jni.cpp
     core/Cfb.cpp core/DocCore.cpp core/Links.cpp core/Odt.cpp
-    core/Word.cpp core/Xml.cpp core/Zip.cpp
+    core/Places.cpp core/Word.cpp core/Xml.cpp core/Zip.cpp
     miniz/miniz.c
     pugixml/pugixml.cpp)
 
@@ -21,7 +21,7 @@ target_compile_options(leandoc PRIVATE
     -O2 -fvisibility=hidden -ffunction-sections -fdata-sections)
 # Unused core functions (file and path helpers for desktop hosts) are dropped
 # by --gc-sections. 16 KB pages are required by Google Play for apps that
-# target Android 15 or later. Only the JNI entry point is exported
+# target Android 15 or later. Only the JNI entry points are exported
 # (exports.map): the C++ runtime is linked statically, and its symbols were
 # exported too, which kept all of their code in the library.
 target_link_options(leandoc PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384

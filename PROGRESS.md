@@ -2,6 +2,62 @@
 
 Updated with every merge. The next session starts here.
 
+## Reopening a document where the reader stopped (not released yet)
+
+- The reader and core come from desktop commit 74f6761, after 0.7.1. When the
+  desktop release is tagged, run `scripts/update-reader-assets.sh` with the
+  tag, so the first line of `third_party/reader-assets.sha256` names it.
+- The rules are the desktop's (its docs/SPEC.md, section 5.4). Android gives a
+  file's name, not its path, so an edited file opens at its old place only
+  when the paragraph's text is still in it. The store is `places.txt` in the
+  app's files folder; the core's rules run on its text, and Kotlin reads and
+  writes the file.
+- The desktop's update brought the Russian interface; the app offers it.
+- Tests first: Russian failed in run 52722896254, the places in 52725231154.
+  Mutations: `mutations/places.json`, 10 of 10 caught.
+- Read from the screen (`scripts/on-screen.py`, run 52767102793, 12 rounds, a
+  capture about every 130 ms, medians from the start command, 0.4.1 against
+  this version, then 0.4.1 again for the noise):
+
+  | Document | On the screen | 0.4.1 | Now | Change | Noise |
+  | --- | --- | ---: | ---: | ---: | ---: |
+  | `styles.docx` | first text, and settled | 2,590 ms | 2,655 ms | +2.5% | +1.9% |
+  | 300 pages | first text | 2,460 ms | 2,465 ms | +0.2% | -1.6% |
+  | 300 pages | settled, all pages ready | 4,165 ms | 2,820 ms | -32.3% | -0.6% |
+
+  The app's own "drawn" came before the picture: in the same run it was
+  1,958 ms for `styles.docx` in both, counted from a slightly later start.
+- By the app's own "drawn", against 0.4.1 (API 34 emulator, medians,
+  run 52750114684): the 300-page document is drawn 3,136 ms after a cold start
+  instead of 4,667, and app and renderer use 155,063 KB instead of 161,834.
+  All of the time is the desktop's 0.7.1 work: against a build with only that
+  and Russian (run 52756680189) the document took 2,522 ms instead of 2,466,
+  no gain, and memory 155,161 KB instead of 159,905. The same build against
+  itself (run 52748134634) differed by 4.5% and 1.5%.
+- No change shown for short documents: `styles.docx` was slower in four runs
+  against 0.4.1 and faster in two, and the same build against itself differed
+  by 227 ms of about 2,000. The sum over all documents went from -4.2% to
+  +1.0%. None of these runs had a full store.
+- Open, and older than this round: three tests that swipe fail now and then.
+  Repeated 180 times each per app on API 34 (`repeat_on` in `ci.yml`,
+  `scripts/repeat-tests.py`, run 52785579337, the apps in turn on each
+  emulator, the count fixed before):
+
+  | Failed of 180 | 0.4.1 | desktop 0.7.1 and Russian | with the places |
+  | --- | ---: | ---: | ---: |
+  | `ReaderTest.aLongDocumentRendersAndScrollsByTouch` | 0 | 1 | 0 |
+  | `EquationTest.equationsStayDrawnAfterTurningAndScrolling` | 10 | 2 | 6 |
+  | `OutlineSheetTest.aFlickByTouchMovesTheHighlight` | 7 | 1 | 2 |
+  | All, of 540 | 17 | 4 | 8 |
+
+  The places do not make it more frequent than in 0.4.1. Against the middle
+  build, a rise from 0.7% to 3.2% would have been found four times in five. In
+  all 29 failures the page followed the swipe, then the WebView's own fling ran
+  back up; no script set the position after the touch. Why the fling turns is
+  not known. The test sends its touches faster than their time stamps say,
+  which could be it.
+- `design-screenshots.yml` also runs by hand, against a base.
+
 ## Round 0.4.1 (December 2026)
 
 The request, with LeanSlides and LeanBook: make the five Android Lean apps
@@ -967,7 +1023,7 @@ the last port's budgets were main before and after that port, not 0.1.2.
 - The mutation "Leave an error on screen in the old language" of
   `language.json` cannot fail a test yet: the page draws a failure again
   in the new language itself, and the app's sentences it sends are
-  English in all three languages except the out-of-memory one, which a
+  English in all four languages except the out-of-memory one, which a
   test cannot cause.
 
 ## Measured numbers

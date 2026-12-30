@@ -15,7 +15,8 @@ import org.junit.runner.RunWith
 
 /**
  * Takes the screens a design review looks at: the main screen, the outline
- * sheet, the settings sheet, the empty screen, and Chinese and Japanese at
+ * sheet, the settings sheet, the empty screen, a long document opened again
+ * after it was left in the middle, and Chinese, Japanese and Russian at
  * 320 dp, in light and dark. It checks nothing. It runs only when the
  * instrumentation is started with `-e designShots <name>`; the pictures go
  * to the app's files folder under that name.
@@ -42,6 +43,34 @@ class DesignShotsTest {
 
     @Test fun darkScreens() = screens("dark")
 
+    @Test fun lightReopening() {
+        reopening("light")
+        // Left in page view, opened again in reading view.
+        prefs.edit().putString("view", "reading").commit()
+        reopened("reopened-reading", "light")
+    }
+
+    @Test fun darkReopening() = reopening("dark")
+
+    private fun reopening(theme: String) {
+        prefs.edit().clear().putString("theme", theme).commit()
+        Reader.placesFile.delete()
+        Reader.open(LONG, keepPlaces = true).use { scenario ->
+            Reader.waitForDocument(scenario, timeoutMs = 120_000)
+            Reader.js(scenario, "${Reader.PAGES}[149].scrollIntoView({ block: 'start' })")
+            SystemClock.sleep(3_000)
+            shot("left", theme)
+        }
+        reopened("reopened", theme)
+    }
+
+    private fun reopened(scene: String, theme: String) =
+        Reader.open(LONG, keepPlaces = true).use { scenario ->
+            Reader.waitForDocument(scenario, timeoutMs = 120_000)
+            SystemClock.sleep(3_000)
+            shot(scene, theme)
+        }
+
     private fun screens(theme: String) {
         prefs.edit().clear().putString("theme", theme).commit()
         Reader.open("store/library-renovation-report.docx").use { scenario ->
@@ -59,12 +88,15 @@ class DesignShotsTest {
             Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
             SystemClock.sleep(1_000)
             shot("settings", theme)
+            Reader.js(scenario, "document.getElementById('settingsPanel').scrollTop = 1e6")
+            SystemClock.sleep(500)
+            shot("settings-end", theme)
         }
         ActivityScenario.launch<MainActivity>(Intent(Reader.context, MainActivity::class.java)).use {
             SystemClock.sleep(3_000)
             shot("empty", theme)
         }
-        for (language in listOf("zh-CN", "ja")) {
+        for (language in listOf("zh-CN", "ja", "ru")) {
             prefs.edit().clear().putString("theme", theme).putString("language", language).commit()
             Reader.open("store/library-renovation-report.docx").use { scenario ->
                 Reader.waitForDocument(scenario, timeoutMs = 60_000)
@@ -75,6 +107,13 @@ class DesignShotsTest {
                 Reader.waitFor(scenario, "!document.getElementById('outlineSheet').hidden")
                 SystemClock.sleep(1_000)
                 shot("sheet-$language-320", theme)
+                Reader.js(scenario, "document.querySelector('#outlineSheet .android-sheet-close').click()")
+                Reader.waitFor(scenario, "document.getElementById('outlineSheet').hidden")
+                Reader.js(scenario, "document.getElementById('settingsButton').click()")
+                Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
+                Reader.js(scenario, "document.getElementById('settingsPanel').scrollTop = 1e6")
+                SystemClock.sleep(1_000)
+                shot("settings-end-$language-320", theme)
             }
         }
     }
@@ -83,5 +122,9 @@ class DesignShotsTest {
         val folder = File(Reader.context.getExternalFilesDir(null), "shots/$tag").apply { mkdirs() }
         val bitmap = Reader.instrumentation.uiAutomation.takeScreenshot()
         File(folder, "$tag-$scene-$theme.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private companion object {
+        const val LONG = "features/long-300-pages.docx"
     }
 }

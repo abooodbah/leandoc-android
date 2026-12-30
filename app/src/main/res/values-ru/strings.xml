@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Russian from desktop LeanDoc 0.7.0 (assets/fidelity.js), word for
+     word, for the app's strings whose English the desktop translates. -->
+<resources>
+    <string name="out_of_memory">LeanDoc не хватило памяти, чтобы прочитать этот файл.</string>
+</resources>

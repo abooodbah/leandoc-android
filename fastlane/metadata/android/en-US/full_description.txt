@@ -14,12 +14,12 @@ What it does:
 - Five themes: System, Light, Dark, Dim and Dusk
 - The page white like paper, or in the theme's colours
 - A settings sheet for the theme, the view, the page colour, the zoom and the language, which also shows the version
-- The interface in English, Simplified Chinese or Japanese: it follows the phone, or you pick one
-- Keeps your place when you rotate the phone
+- The interface in English, Simplified Chinese, Japanese or Russian: it follows the phone, or you pick one
+- Opens a document where you stopped reading it, and keeps your place when you rotate the phone
 - Hands the file to another app when you want to edit it
 
 Privacy:
-LeanDoc has no internet permission, so it cannot send or receive anything over the network. It asks for no permissions at all. It never runs macros, does not load images or templates from the internet that a document points to, and has no analytics, no ads and no accounts. It reads the file you open and never changes it. The two links in the settings sheet open in your browser.
+LeanDoc has no internet permission, so it cannot send or receive anything over the network. It asks for no permissions at all. It never runs macros, does not load images or templates from the internet that a document points to, and has no analytics, no ads and no accounts. It reads the file you open and never changes it. It remembers where you stopped in each document, on your phone only and without the document's name or text; the settings sheet can forget it. The two links in the settings sheet open in your browser.
 
 Limits:
 - Files up to 64 MB.

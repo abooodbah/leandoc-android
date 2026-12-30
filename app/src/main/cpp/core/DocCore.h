@@ -122,6 +122,10 @@ struct OpenResult {
     std::string errorMessage;  // one plain sentence for the reader
     FileKind kind = FileKind::NotADocument;
     std::uint64_t sourceBytes = 0;
+    // A hash of the file's own part list, by which its reading place is kept
+    // (core/Places.h). Empty for a file that is not a ZIP package. It is for
+    // the host only, so ReportToJson leaves it out.
+    std::string contentKey;
 
     // A new ZIP built only from allow-listed parts, with every external
     // relationship, the attached template, macros, ActiveX, OLE payloads,

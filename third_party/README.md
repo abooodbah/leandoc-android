@@ -11,7 +11,7 @@ the sums file changing with it.
 | `app/src/main/assets/reader/reader.js` | desktop LeanDoc `assets/reader.js`, with the lowest fit zoom changed from 50% to 25% so a page fits a phone | same |
 | `app/src/main/assets/reader/reader.html` | desktop LeanDoc `assets/reader.html`, plus a `<link>` line for `android.css`, and a `<script>` line for `android-host.js` | same |
 | `app/src/main/cpp/core/` | desktop LeanDoc `src/core/` | same |
-| `native-tests/CoreTests.cpp`, `TestZip.*` | desktop LeanDoc `tests/core/` | same |
+| `native-tests/CoreTests.cpp`, `PlacesTests.cpp`, `TestZip.*` | desktop LeanDoc `tests/core/` | same |
 | `app/src/androidTest/assets/fixtures/` | desktop LeanDoc `tests/fixtures/` | same |
 | `app/src/androidTest/assets/fixtures/reader/` | the documents desktop LeanDoc's reader tests build at test time (`tests/reader/make-*.mjs`), written by `scripts/desktop-test-documents.mjs` | same |
 | `app/src/main/cpp/miniz/` | miniz, through the desktop's `third_party/` | 3.1.2 |

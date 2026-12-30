@@ -18,7 +18,9 @@ bool EndsWith(const char* text, const char* suffix) {
 
 bool IsOneOf(const char* value, std::initializer_list<const char*> names) {
     for (const char* name : names) {
-        if (std::strcmp(value, name) == 0) {
+        // Most names differ in their first letter. Every element is compared
+        // with up to 60 names, so a call for each one adds up.
+        if (*value == *name && std::strcmp(value, name) == 0) {
             return true;
         }
     }

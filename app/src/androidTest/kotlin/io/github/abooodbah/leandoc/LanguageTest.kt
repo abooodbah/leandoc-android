@@ -21,11 +21,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The Simplified Chinese and Japanese interface from desktop LeanDoc 0.4.0.
+ * The Simplified Chinese and Japanese interface from desktop LeanDoc 0.4.0,
+ * and the Russian one from 0.7.0.
  * The reader page uses the desktop's string tables; the app's own text comes
- * from Android resources (values-zh-rCN, values-ja), which hold only the
+ * from Android resources (values-zh-rCN, values-ja, values-ru), which hold only the
  * desktop's words. The Language choice in the settings sheet (System,
- * English, 简体中文, 日本語) is saved as "language" beside the theme. The
+ * English, 简体中文, 日本語, Русский) is saved as "language" beside the theme. The
  * emulators run in English (en-US).
  */
 @RunWith(AndroidJUnit4::class)
@@ -100,6 +101,25 @@ class LanguageTest {
             waitForSaved("en")
             Reader.waitFor(scenario, "document.getElementById('settingsButton').getAttribute('aria-label') === 'Settings'")
             assertEquals(ENGLISH, Reader.js(scenario, LABELS))
+        }
+    }
+
+    @Test
+    fun choosingRussianIsSavedAndCountsPagesInRussian() {
+        assumeWebView()
+        open("features/styles.docx") { scenario ->
+            openSheet(scenario)
+            choose(scenario, "ru")
+            Reader.waitFor(scenario, "document.documentElement.lang === 'ru'")
+            waitForSaved("ru")
+            Reader.waitFor(scenario, "document.getElementById('settingsButton').getAttribute('aria-label') === 'Настройки'")
+            assertEquals(RUSSIAN, Reader.js(scenario, LABELS))
+            assertEquals("Язык", Reader.text(scenario, "#settingsLanguage legend"))
+        }
+        open("features/long-300-pages.docx") { scenario ->
+            assertEquals("the choice is kept", "ru", Reader.js(scenario, "document.documentElement.lang"))
+            val meta = Reader.text(scenario, "#fileMeta").orEmpty()
+            assertTrue(meta, Regex("[0-9]+ страниц(а|ы)?$").containsMatchIn(meta))
         }
     }
 
@@ -211,14 +231,20 @@ class LanguageTest {
     @Test
     fun theMainScreenAndTheSettingsSheetFitASmallPhoneInJapanese() = fitsASmallPhone("ja")
 
+    @Test
+    fun theMainScreenAndTheSettingsSheetFitASmallPhoneInRussian() = fitsASmallPhone("ru")
+
     // The same with the phone's language for the app (Android 13 and later)
-    // and the setting left at System, as on a phone set to Chinese or
-    // Japanese.
+    // and the setting left at System, as on a phone set to Chinese, Japanese
+    // or Russian.
     @Test
     fun theMainScreenAndTheSettingsSheetFitASmallPhoneSetToChinese() = fitsASmallPhone("zh-CN", phone = "zh-Hans-CN")
 
     @Test
     fun theMainScreenAndTheSettingsSheetFitASmallPhoneSetToJapanese() = fitsASmallPhone("ja", phone = "ja-JP")
+
+    @Test
+    fun theMainScreenAndTheSettingsSheetFitASmallPhoneSetToRussian() = fitsASmallPhone("ru", phone = "ru-RU")
 
     @Test
     fun androidUsesTheChineseResourcesForSimplifiedChineseAndTheJapaneseForJapanese() {
@@ -233,6 +259,11 @@ class LanguageTest {
         for (tag in japanese) {
             assertEquals(tag, "ja", resource(tag, "interface_language"))
             assertEquals(tag, "このファイルの読み取り中に LeanDoc のメモリが不足しました。", resource(tag, "out_of_memory"))
+            assertEquals(tag, CANNOT_READ, resource(tag, "cannot_read"))
+        }
+        for (tag in listOf("ru", "ru-RU")) {
+            assertEquals(tag, "ru", resource(tag, "interface_language"))
+            assertEquals(tag, "LeanDoc не хватило памяти, чтобы прочитать этот файл.", resource(tag, "out_of_memory"))
             assertEquals(tag, CANNOT_READ, resource(tag, "cannot_read"))
         }
         for (tag in english) {
@@ -401,11 +432,12 @@ class LanguageTest {
             document.getElementById('editorButton').textContent.trim()
           ].join('|')"""
 
-        // English from reader.html and the app; Chinese and Japanese from the
-        // desktop's tables. The last two have no desktop translation.
+        // English from reader.html and the app; the others from the desktop's
+        // tables. The last two have no desktop translation.
         const val ENGLISH = "Find|Open|Settings|Settings|Outline|Outline|Close|Open in another app|Document actions"
         const val CHINESE = "查找|打开|设置|设置|大纲|大纲|关闭|Open in another app|Document actions"
         const val JAPANESE = "検索|開く|設定|設定|アウトライン|アウトライン|閉じる|Open in another app|Document actions"
+        const val RUSSIAN = "Найти|Открыть|Настройки|Настройки|Структура|Структура|Закрыть|Open in another app|Document actions"
 
         const val CHECKED_LANGUAGE =
             "(document.querySelector('input[name=\"settings-language\"]:checked') || {}).value || ''"
