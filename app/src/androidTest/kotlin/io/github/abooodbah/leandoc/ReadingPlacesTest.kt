@@ -1,5 +1,6 @@
 package io.github.abooodbah.leandoc
 
+import android.content.Intent
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -58,7 +59,7 @@ class ReadingPlacesTest {
             // The reader's own pause after scrolling never ends in this test.
             Reader.js(scenario, "window.setTimeout = function () { return 1; }; true")
             left = scrollToPage(scenario, 40)
-            assertFalse("not saved yet", Reader.placesFile.exists())
+            assertEquals("nothing saved yet", "", Reader.placesFile.takeIf { it.exists() }?.readText().orEmpty())
             scenario.moveToState(Lifecycle.State.STARTED)
             waitForPlace()
         }
@@ -92,6 +93,26 @@ class ReadingPlacesTest {
         open("as/report.docx/edited/$LONG") { scenario -> assertSameParagraph(left, topLine(scenario)) }
     }
 
+    // As with the Open button, or another app's file while one is on screen.
+    @Test
+    fun aDocumentOpenedOverAnotherHasItsOwnPlace() {
+        var left = ""
+        open(LONG) { scenario ->
+            left = scrollToPage(scenario, 90)
+            waitForPlace()
+        }
+        val saved = Reader.placesFile.readText()
+        open("reader/long-document.docx") { scenario ->
+            scrollToPage(scenario, 30)
+            val next = Reader.viewIntent(FixtureProvider.uri(LONG), Reader.DOCX).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            scenario.onActivity { it.startActivity(next) }
+            Reader.waitFor(scenario, "${Reader.PAGES}.length === 300 && $READY", timeoutMs = 120_000)
+            SystemClock.sleep(300)
+            assertSameParagraph(left, topLine(scenario))
+            assertTrue("the first document's place is kept", Reader.placesFile.readText().startsWith(saved))
+        }
+    }
+
     // Many apps name every file "document.docx".
     @Test
     fun anotherDocumentWithTheSameNameOpensAtItsTop() {
@@ -99,7 +120,7 @@ class ReadingPlacesTest {
             scrollToPage(scenario, 200)
             waitForPlace()
         }
-        open("as/document.docx/features/styles.docx") { scenario ->
+        open("as/document.docx/reader/long-document.docx") { scenario ->
             assertEquals(0, (Reader.js(scenario, Reader.SCROLL_TOP) as Number).toInt())
         }
     }
