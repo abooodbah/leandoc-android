@@ -28,6 +28,11 @@ versioning. Each entry is also the text of that version's GitHub release.
 - Pages with numbered lists are laid out when they come near the window, as
   other pages are.
 
+### Fixed
+
+- A document opened with the Open button while another was on screen started as
+  far down as that one was scrolled.
+
 ## [0.4.1] - 2026-12-20
 
 LeanDoc for Android 0.4.1 moves the contents button to a round button at the

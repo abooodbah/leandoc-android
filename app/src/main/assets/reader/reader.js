@@ -658,6 +658,9 @@
   var PLACE_PAUSE_MS = 400;
   var hostKeepsPlaces = false;
   var placeTimer = 0;
+  // Where the last scroll or render left the window. Engines also send a
+  // scroll event when only the layout changed; that is not the reader's.
+  var lastTop = 0;
   // The position the render in progress goes to.
   var pendingPosition = null;
   // The position shown last by a render. While it is `active` the page
@@ -946,6 +949,11 @@
   }
 
   function positionScrolled() {
+    var top = elements.docScroller.scrollTop;
+    if (Math.abs(top - lastTop) < 2) {
+      return;
+    }
+    lastTop = top;
     if (held) {
       if (Math.abs(elements.docScroller.scrollTop - held.scrollTop) < 2) {
         return;
@@ -1274,7 +1282,10 @@
       return;
     }
     var sameTab = !!current && sameId(current.tab, data.tab);
-    var sameFile = sameTab && current.displayPath === String(data.displayPath || "");
+    // Android has one tab and no paths; there a new generation is a new file.
+    var sameFile = sameTab && (data.displayPath
+      ? current.displayPath === String(data.displayPath)
+      : sameId(current.generation, data.generation));
     // A document shown before in this window comes back to where it was here;
     // the host's saved place is for one opened anew.
     flushPlace();
@@ -5774,10 +5785,17 @@
       } else if (!keepPosition && !attached.target) {
         scrollToRatio(ratio);
       }
+      if (!keepPosition) {
+        lastTop = elements.docScroller.scrollTop;
+      }
     }
     pendingPosition = null;
     if (!keepPosition) {
       elements.docScroller.scrollLeft = 0;
+      // The old document's height went, or the pages moved: no place of the
+      // reader's.
+      window.clearTimeout(placeTimer);
+      placeTimer = 0;
     }
     show();
     window.requestAnimationFrame(function () {
