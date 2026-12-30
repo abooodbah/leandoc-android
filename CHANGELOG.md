@@ -34,6 +34,8 @@ versioning. Each entry is also the text of that version's GitHub release.
 
 - A document opened with the Open button while another was on screen started as
   far down as that one was scrolled.
+- Switching back to page view from the middle of a document without saved page
+  breaks could put the text of several pages on one page and hide most of it.
 
 ## [0.4.1] - 2026-12-20
 
