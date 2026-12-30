@@ -101,15 +101,16 @@ class ReadingPlacesTest {
             left = scrollToPage(scenario, 90)
             waitForPlace()
         }
-        val saved = Reader.placesFile.readText()
         open("reader/long-document.docx") { scenario ->
+            // All that the first screen saved is in the file once this one has looked.
+            val saved = Reader.placesFile.readText()
             scrollToPage(scenario, 30)
             val next = Reader.viewIntent(FixtureProvider.uri(LONG), Reader.DOCX).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             scenario.onActivity { it.startActivity(next) }
             Reader.waitFor(scenario, "${Reader.PAGES}.length === 300 && $READY", timeoutMs = 120_000)
             SystemClock.sleep(300)
             assertSameParagraph(left, topLine(scenario))
-            assertTrue("the first document's place is kept", Reader.placesFile.readText().startsWith(saved))
+            assertEquals("the first document's place is kept", saved, Reader.placesFile.readText().take(saved.length))
         }
     }
 
@@ -167,7 +168,8 @@ class ReadingPlacesTest {
         return topLine(scenario)
     }
 
-    private fun topLine(scenario: ActivityScenario<MainActivity>) = Reader.js(scenario, TOP_LINE) as String
+    private fun topLine(scenario: ActivityScenario<MainActivity>) =
+        (Reader.js(scenario, TOP_LINE) as String).also { assertTrue("a line at the window's top", it.isNotEmpty()) }
 
     /** Every paragraph of the long document has a text of its own. */
     private fun assertSameParagraph(left: String, now: String) =
