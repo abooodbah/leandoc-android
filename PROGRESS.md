@@ -18,11 +18,18 @@ Updated with every merge. The next session starts here.
 - Measured against 0.4.1 with everything included (API 34 emulator, medians,
   run 52750114684): the 300-page document is drawn 3,136 ms after a cold start
   instead of 4,667, and app and renderer use 155,063 KB instead of 161,834.
-  Most of the time is the desktop's 0.7.1 work. The same build against itself
-  (run 52748134634) differed by 4.5% and 1.5% there.
-- The small `styles.docx` was 35 to 185 ms slower in four runs and 125 ms
-  faster in the fifth, of about 2,000; the same build against itself differed
-  by 227 ms. The sum over all 40 documents went from -4.2% to +1.0%.
+  All of the time is the desktop's 0.7.1 work: against a build with only that
+  and Russian (run 52756680189) the document took 2,522 ms instead of 2,466,
+  no gain, and memory 155,161 KB instead of 159,905. The same build against
+  itself (run 52748134634) differed by 4.5% and 1.5%.
+- No change shown for short documents: `styles.docx` was slower in four runs
+  against 0.4.1 and faster in two, and the same build against itself differed
+  by 227 ms of about 2,000. The sum over all documents went from -4.2% to
+  +1.0%. None of these runs had a full store.
+- Open: in 2 of 10 runs a test's swipe right after a render or a turn did not
+  scroll (`ReaderTest.aLongDocumentRendersAndScrollsByTouch`,
+  `EquationTest.equationsStayDrawnAfterTurningAndScrolling`), once each. No
+  cause found.
 - `design-screenshots.yml` also runs by hand, against a base.
 
 ## Round 0.4.1 (December 2026)

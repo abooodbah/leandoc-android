@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * A message the reader page posts to the app, as JSON with a "type". The
  * names and fields are the desktop reader's. Tab and recent-file messages
- * are ignored: this host shows one document and keeps no history.
+ * are ignored: this host shows one document and keeps no list of files.
  */
 sealed interface ReaderCommand {
     data object Ready : ReaderCommand
