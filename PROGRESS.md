@@ -2,7 +2,12 @@
 
 Updated with every merge. The next session starts here.
 
-## Reopening a document where the reader stopped (not released yet)
+## Round 0.5.0
+
+- Version 0.5.0 (versionCode 8): reading positions and Russian. The reader and
+  core are pinned to desktop LeanDoc v0.8.0 (8abafa1). Notes: `docs/releases/v0.5.0.md`.
+
+## Reopening a document where the reader stopped
 
 - The reader and core come from desktop commit 74f6761, after 0.7.1. When the
   desktop release is tagged, run `scripts/update-reader-assets.sh` with the
