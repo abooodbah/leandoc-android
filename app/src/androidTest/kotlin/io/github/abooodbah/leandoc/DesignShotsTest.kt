@@ -59,6 +59,9 @@ class DesignShotsTest {
             Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
             SystemClock.sleep(1_000)
             shot("settings", theme)
+            Reader.js(scenario, "document.getElementById('settingsPanel').scrollTop = 1e6")
+            SystemClock.sleep(500)
+            shot("settings-end", theme)
         }
         ActivityScenario.launch<MainActivity>(Intent(Reader.context, MainActivity::class.java)).use {
             SystemClock.sleep(3_000)
@@ -75,6 +78,13 @@ class DesignShotsTest {
                 Reader.waitFor(scenario, "!document.getElementById('outlineSheet').hidden")
                 SystemClock.sleep(1_000)
                 shot("sheet-$language-320", theme)
+                Reader.js(scenario, "document.querySelector('#outlineSheet .android-sheet-close').click()")
+                Reader.waitFor(scenario, "document.getElementById('outlineSheet').hidden")
+                Reader.js(scenario, "document.getElementById('settingsButton').click()")
+                Reader.waitFor(scenario, "!document.getElementById('settingsPanel').hidden")
+                Reader.js(scenario, "document.getElementById('settingsPanel').scrollTop = 1e6")
+                SystemClock.sleep(1_000)
+                shot("settings-end-$language-320", theme)
             }
         }
     }

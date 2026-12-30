@@ -1,12 +1,19 @@
 name: Design screenshots
 
-# For pull requests from a branch with "-shots-" in its name. Takes the same
+# For pull requests from a branch with "-shots-" in its name, or by hand for
+# any branch against `base`. Takes the same
 # screens from the main branch's app and from the pull request's app on one
 # emulator, and attaches each picture to check runs on the head commit as
 # base64 parts. scripts/fetch-design-screenshots.sh puts them back together.
 
 on:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "The ref the pictures before the change come from"
+        required: false
+        default: main
 
 permissions:
   contents: read
@@ -18,7 +25,7 @@ concurrency:
 jobs:
   shots:
     name: Design screenshots
-    if: contains(github.head_ref, '-shots-')
+    if: github.event_name == 'workflow_dispatch' || contains(github.head_ref, '-shots-')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -31,7 +38,7 @@ jobs:
       - name: Check out the base branch
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || inputs.base }}
           path: base
 
       - name: Install JDK 17
@@ -78,7 +85,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           for shot in screenshots/*.png; do
             [ -f "$shot" ] || continue
