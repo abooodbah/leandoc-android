@@ -48,7 +48,7 @@ object HostMessages {
     fun empty(): String = """{"type":"empty","recent":[]}"""
 
     /** [report] is the core's JSON report, inserted as it is. */
-    fun document(generation: Long, fileName: String, packageUrl: String, report: String): String =
+    fun document(generation: Long, fileName: String, packageUrl: String, report: String, place: String = ""): String =
         "{\"type\":\"document\",\"tab\":$TAB,\"generation\":$generation," +
             "\"fileName\":${JSONObject.quote(fileName)},\"displayPath\":${JSONObject.quote(fileName)}," +
             "\"packageUrl\":${JSONObject.quote(packageUrl)},\"report\":$report}"
@@ -60,6 +60,11 @@ object HostMessages {
 
     /** For android-host.js, which compares the whole text: back closes an open sheet. */
     fun closeSheet(): String = """{"type":"closeSheet"}"""
+
+    /** Asks for the reading place before the app may be stopped. The page answers with "place", or not at all. */
+    fun savePlace(): String = "{}"
+
+    fun placesCleared(ok: Boolean): String = "{}"
 
     /** For android-host.js: whether the system is dark, which System shows. */
     fun systemScheme(dark: Boolean): String = """{"type":"systemScheme","dark":$dark}"""

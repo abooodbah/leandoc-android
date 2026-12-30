@@ -33,7 +33,9 @@ import java.util.zip.ZipOutputStream;
  * is the fixture path, for example features/styles.docx. Names ending in
  * "-nosize" report no size; "huge.docx" and "huge.odt" stream 65 MiB of
  * zeros, as a broken download would. Names ending in "-cut" serve the first half of the file,
- * as a download cut short does. "large-photos.docx" is features/images.docx
+ * as a download cut short does. "as/NAME/PATH" is PATH under the display name
+ * NAME, and "edited/PATH" is PATH with three paragraphs added at its start,
+ * as a file changed since it was last read. "large-photos.docx" is features/images.docx
  * with two of its pictures replaced by photo-sized noise images, about 24 MB
  * in all, the size of a report full of phone photos; it is made once into
  * the cache.
@@ -95,6 +97,7 @@ public final class FixtureProvider extends ContentProvider {
         for (int i = 0; i < columns.length; i++) {
             if (OpenableColumns.DISPLAY_NAME.equals(columns[i])) {
                 row[i] = path.substring(path.lastIndexOf('/') + 1).replace("-nosize", "").replace("-cut", "");
+                if (path.startsWith("as/")) row[i] = path.substring(3, path.indexOf('/', 3));
             } else if (OpenableColumns.SIZE.equals(columns[i])) {
                 try {
                     row[i] = path.contains("-nosize") ? null : sizeOf(path);
@@ -175,12 +178,43 @@ public final class FixtureProvider extends ContentProvider {
             for (long sent = 0; sent < HUGE_BYTES; sent += buffer.length) out.write(buffer, buffer.length);
             return;
         }
+        if (clean.startsWith("as/")) {
+            write(clean.substring(clean.indexOf('/', 3) + 1), out);
+            return;
+        }
+        if (clean.startsWith("edited/")) {
+            byte[] bytes = edited(clean.substring("edited/".length()));
+            out.write(bytes, bytes.length);
+            return;
+        }
         try (InputStream input = clean.equals(LARGE_PHOTOS)
                 ? new FileInputStream(largePhotos())
                 : getContext().getAssets().open("fixtures/" + clean)) {
             int read;
             while ((read = input.read(buffer)) >= 0) out.write(buffer, read);
         }
+    }
+
+    private byte[] edited(String path) throws IOException {
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        byte[] buffer = new byte[64 * 1024];
+        try (ZipInputStream in = new ZipInputStream(getContext().getAssets().open("fixtures/" + path));
+             ZipOutputStream out = new ZipOutputStream(result)) {
+            for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) {
+                out.putNextEntry(new ZipEntry(entry.getName()));
+                ByteArrayOutputStream part = new ByteArrayOutputStream();
+                for (int read; (read = in.read(buffer)) >= 0; ) part.write(buffer, 0, read);
+                byte[] bytes = part.toByteArray();
+                if (entry.getName().equals("word/document.xml")) {
+                    String added = "<w:p><w:r><w:t>Added since</w:t></w:r></w:p>";
+                    bytes = part.toString("UTF-8").replaceFirst("(<w:body[^>]*>)", "$1" + added + added + added)
+                        .getBytes(StandardCharsets.UTF_8);
+                }
+                out.write(bytes);
+                out.closeEntry();
+            }
+        }
+        return result.toByteArray();
     }
 
     private static boolean isHuge(String path) {

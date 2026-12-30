@@ -31,6 +31,12 @@ sealed interface ReaderCommand {
     /** The Language choice: "system", "en", "zh-CN", "ja" or "ru". */
     data class SetLanguage(val language: String) : ReaderCommand
 
+    /** Where the reader is in the document (desktop SPEC 5.4). The core checks [place]. */
+    data class Place(val generation: Long, val place: String) : ReaderCommand
+
+    /** The settings' "Forget all reading positions". */
+    data object ClearPlaces : ReaderCommand
+
     companion object {
         private const val MAX_LINK = 8192
         private val TIMED_ACTIONS = setOf("find", "zoom", "theme", "resize", "scheme")

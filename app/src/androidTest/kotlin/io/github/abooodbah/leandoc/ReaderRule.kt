@@ -28,8 +28,17 @@ object Reader {
             .setClass(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
-    fun open(name: String, type: String = DOCX): ActivityScenario<MainActivity> =
-        ActivityScenario.launch(viewIntent(FixtureProvider.uri(name), type))
+    /** Where the app keeps the reading places. */
+    val placesFile = java.io.File(context.filesDir, "places.txt")
+
+    /**
+     * Opens a document in a new activity. A test starts at the top unless it
+     * says [keepPlaces]: an earlier test may have left the document further on.
+     */
+    fun open(name: String, type: String = DOCX, keepPlaces: Boolean = false): ActivityScenario<MainActivity> {
+        if (!keepPlaces) placesFile.delete()
+        return ActivityScenario.launch(viewIntent(FixtureProvider.uri(name), type))
+    }
 
     fun webView(scenario: ActivityScenario<MainActivity>): WebView {
         var view: WebView? = null

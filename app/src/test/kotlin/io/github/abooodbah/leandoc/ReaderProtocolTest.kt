@@ -117,6 +117,36 @@ class ReaderProtocolTest {
         assertEquals("warning", JSONObject(HostMessages.status("x", "warning")).getString("tone"))
     }
 
+    // Desktop SPEC 5.4: the page shows its setting only to a host that keeps
+    // places, and gets a found place with the document.
+    @Test
+    fun readingPlacesFollowTheDesktopsMessages() {
+        assertTrue(JSONObject(HostMessages.host("0.5.0", "Open in another app", "system", "en")).getBoolean("places"))
+        val report = """{"ok":true}"""
+        assertFalse(JSONObject(HostMessages.document(3, "a.docx", "u", report)).has("place"))
+        val found = JSONObject(HostMessages.document(3, "a.docx", "u", report, ""","place":"v1;4;0;0a1b2c3d","placeMatch":"name""""))
+        assertEquals("v1;4;0;0a1b2c3d", found.getString("place"))
+        assertEquals("name", found.getString("placeMatch"))
+        assertTrue(found.getJSONObject("report").getBoolean("ok"))
+        assertEquals("""{"type":"savePlace"}""", HostMessages.savePlace())
+        assertTrue(JSONObject(HostMessages.placesCleared(true)).getBoolean("ok"))
+        assertFalse(JSONObject(HostMessages.placesCleared(false)).getBoolean("ok"))
+        val reader = File("src/main/assets/reader/reader.js").readText()
+        for (type in listOf("savePlace", "placesCleared")) assertTrue(type, reader.contains("case \"$type\":"))
+
+        assertEquals(
+            ReaderCommand.Place(7, "v1;4;0;0a1b2c3d"),
+            ReaderCommand.parse("""{"type":"place","tab":1,"generation":7,"place":"v1;4;0;0a1b2c3d"}"""),
+        )
+        assertEquals(ReaderCommand.ClearPlaces, ReaderCommand.parse("""{"type":"clearPlaces"}"""))
+        for (text in listOf(
+            """{"type":"place","place":"v1;4;0;0a1b2c3d"}""", """{"type":"place","generation":7}""",
+            """{"type":"place","generation":7,"place":4}""", """{"type":"place","generation":7,"place":"${"1".repeat(65)}"}""",
+        )) {
+            assertNull(text, ReaderCommand.parse(text))
+        }
+    }
+
     @Test
     fun theLanguageChoiceFromThePage() {
         for (language in listOf("system", "en", "zh-CN", "ja", "ru")) {

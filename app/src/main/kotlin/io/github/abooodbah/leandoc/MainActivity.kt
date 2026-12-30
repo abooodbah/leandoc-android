@@ -468,6 +468,8 @@ class MainActivity : Activity() {
             is ReaderCommand.RenderFailed -> if (awaitingFirstRender) reportDrawn()
             is ReaderCommand.Timing -> Log.i(TIMING, "action ${command.action} ${command.ms} ms")
             is ReaderCommand.Sheet -> setSheetOpen(command.open)
+            is ReaderCommand.Place -> Unit
+            ReaderCommand.ClearPlaces -> Unit
             is ReaderCommand.SetLanguage -> {
                 // The page has already switched. The app's own strings follow:
                 // its labels on the page, and a failure on screen is sent again.
