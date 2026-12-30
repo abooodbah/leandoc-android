@@ -21,8 +21,10 @@ versioning. Each entry is also the text of that version's GitHub release.
 
 - The reader and core are those of LeanDoc desktop 0.7.1. Page view follows
   Word's page breaks more often in long documents, with tables inside tables,
-  merged columns, contents tabs and row heights. Documents with many pictures
-  are read with less memory, and very long documents open sooner.
+  merged columns, contents tabs and row heights.
+- All pages of a very long document are ready sooner: a 300-page document after
+  2.8 seconds instead of 4.2 on the test emulator, read from the screen. Its
+  first page appears when it did before.
 - Switching between page view and reading view keeps the line at the top of the
   window. Before, it kept the share of the document's height.
 - Pages with numbered lists are laid out when they come near the window, as

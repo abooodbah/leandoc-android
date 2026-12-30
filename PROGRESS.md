@@ -15,7 +15,19 @@ Updated with every merge. The next session starts here.
 - The desktop's update brought the Russian interface; the app offers it.
 - Tests first: Russian failed in run 52722896254, the places in 52725231154.
   Mutations: `mutations/places.json`, 10 of 10 caught.
-- Measured against 0.4.1 with everything included (API 34 emulator, medians,
+- Read from the screen (`scripts/on-screen.py`, run 52767102793, 12 rounds, a
+  capture about every 130 ms, medians from the start command, 0.4.1 against
+  this version, then 0.4.1 again for the noise):
+
+  | Document | On the screen | 0.4.1 | Now | Change | Noise |
+  | --- | --- | ---: | ---: | ---: | ---: |
+  | `styles.docx` | first text, and settled | 2,590 ms | 2,655 ms | +2.5% | +1.9% |
+  | 300 pages | first text | 2,460 ms | 2,465 ms | +0.2% | -1.6% |
+  | 300 pages | settled, all pages ready | 4,165 ms | 2,820 ms | -32.3% | -0.6% |
+
+  The app's own "drawn" came before the picture: in the same run it was
+  1,958 ms for `styles.docx` in both, counted from a slightly later start.
+- By the app's own "drawn", against 0.4.1 (API 34 emulator, medians,
   run 52750114684): the 300-page document is drawn 3,136 ms after a cold start
   instead of 4,667, and app and renderer use 155,063 KB instead of 161,834.
   All of the time is the desktop's 0.7.1 work: against a build with only that
@@ -26,10 +38,11 @@ Updated with every merge. The next session starts here.
   against 0.4.1 and faster in two, and the same build against itself differed
   by 227 ms of about 2,000. The sum over all documents went from -4.2% to
   +1.0%. None of these runs had a full store.
-- Open: in 2 of 10 runs a test's swipe right after a render or a turn did not
-  scroll (`ReaderTest.aLongDocumentRendersAndScrollsByTouch`,
-  `EquationTest.equationsStayDrawnAfterTurningAndScrolling`), once each. No
-  cause found.
+- Open: a test that swipes failed once in 3 of 13 runs with the places in
+  (`ReaderTest.aLongDocumentRendersAndScrollsByTouch`,
+  `EquationTest.equationsStayDrawnAfterTurningAndScrolling`,
+  `OutlineSheetTest.aFlickByTouchMovesTheHighlight`). Each had also failed once
+  before, in 3 of the 70 runs looked at on other branches. No cause found.
 - `design-screenshots.yml` also runs by hand, against a base.
 
 ## Round 0.4.1 (December 2026)
