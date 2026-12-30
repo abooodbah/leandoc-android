@@ -2,6 +2,26 @@
 
 Updated with every merge. The next session starts here.
 
+## Reopening a document where the reader stopped (not released yet)
+
+- The reader and core come from desktop commit 783b13f, after 0.7.1. When the
+  desktop release is tagged, run `scripts/update-reader-assets.sh` with the
+  tag, so the first line of `third_party/reader-assets.sha256` names it.
+- The rules are the desktop's (its docs/SPEC.md, section 5.4). Android gives a
+  file's name, not its path, so an edited file opens at its old place only
+  when the paragraph's text is still in it. The store is `places.txt` in the
+  app's files folder; the core's rules run on its text, and Kotlin reads and
+  writes the file.
+- The desktop's update brought the Russian interface; the app offers it.
+- Tests first: Russian failed in run 52722896254, the places in 52725231154.
+  Mutations: `mutations/places.json`, 10 of 10 caught.
+- Measured against 0.4.1 in run 52742781816 (API 34 emulator, medians): the
+  300-page document is drawn 2,381 ms after a cold start instead of 3,638.
+  Most of that is the desktop's 0.7.1 work. The small `styles.docx` was slower
+  in every run (35 to 185 ms of about 1,800), its ranges overlapping; the
+  sum over all 38 short documents went both ways (-2.8 to +1.9%).
+- `design-screenshots.yml` also runs by hand, against a base.
+
 ## Round 0.4.1 (December 2026)
 
 The request, with LeanSlides and LeanBook: make the five Android Lean apps
