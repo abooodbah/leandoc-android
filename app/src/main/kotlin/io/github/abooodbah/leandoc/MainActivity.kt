@@ -646,7 +646,7 @@ class MainActivity : Activity() {
     /**
      * The language Android picks for the app from the phone's languages, as
      * the page names it: "zh-CN" when values-zh-rCN applies (zh-CN, zh-SG,
-     * zh-Hans, zh), "ja" when values-ja applies, otherwise "en". The
+     * zh-Hans, zh), "ja" when values-ja applies, "ru" when values-ru does, otherwise "en". The
      * activity's own resources are never given the chosen language, so they
      * keep following the phone.
      */

@@ -27,7 +27,7 @@
   // apps in the interface language, from its own strings. The desktop's
   // wording reads a label it does not know as an editor's name, so "Open in
   // another app" would read "Open in {name}" with the name "another app" in
-  // Chinese or Japanese. Here the page shows the app's label as it is.
+  // Chinese, Japanese or Russian. Here the page shows the app's label as it is.
   // fidelity.js sets window.LeanDocText after this file has run; the object
   // it sets is frozen, so a copy is kept.
   var pageText = null;

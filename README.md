@@ -4,7 +4,7 @@ A read-only viewer for Word documents (.docx, .dotx, .docm, .dotm) and
 OpenDocument text files (.odt) on Android. It is the Android companion to the
 desktop app at https://github.com/abooodbah/leandoc and shows documents with
 the same reader page, equations included. The interface is in English,
-Simplified Chinese and Japanese.
+Simplified Chinese, Japanese and Russian.
 
 Work in progress. On Google Play it is in a closed test and not yet public.
 

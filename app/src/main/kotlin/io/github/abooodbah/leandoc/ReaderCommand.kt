@@ -28,7 +28,7 @@ sealed interface ReaderCommand {
     /** A sheet (android-host.js) opened or closed; back closes an open one. */
     data class Sheet(val open: Boolean) : ReaderCommand
 
-    /** The Language choice: "system", "en", "zh-CN" or "ja". */
+    /** The Language choice: "system", "en", "zh-CN", "ja" or "ru". */
     data class SetLanguage(val language: String) : ReaderCommand
 
     companion object {

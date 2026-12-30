@@ -3,6 +3,22 @@
 All notable changes to LeanDoc for Android. The project follows semantic
 versioning. Each entry is also the text of that version's GitHub release.
 
+## [Unreleased]
+
+### Added
+
+- The interface in Russian, with the desktop's words. The settings sheet's
+  Language choice has Русский, and a phone set to Russian gets it with
+  System. As in Chinese and Japanese, the few sentences that only the Android
+  app has are in English.
+
+### Changed
+
+- The reader and core are those of LeanDoc desktop 0.7.1. Page view follows
+  Word's page breaks more often in long documents, with tables inside tables,
+  merged columns, contents tabs and row heights. Documents with many pictures
+  are read with less memory, and very long documents open sooner.
+
 ## [0.4.1] - 2026-12-20
 
 LeanDoc for Android 0.4.1 moves the contents button to a round button at the

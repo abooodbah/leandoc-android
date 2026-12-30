@@ -11,7 +11,7 @@ object HostMessages {
     const val TAB = 1
 
     // Codes for the failures the app finds before the core runs. The page
-    // shows a report's sentence in Chinese or Japanese by its code when the
+    // shows a report's sentence in another language by its code when the
     // sentence is not one of the desktop's, and the desktop's "too-large"
     // and "read-failed" sentences are not the app's (256 MB; no advice). The
     // page has no sentence for these codes, so it shows the app's own,
@@ -22,7 +22,7 @@ object HostMessages {
 
     /**
      * [editorLabel] is shown as it is (android-host.js). [language] is the
-     * saved setting ("system", "en", "zh-CN" or "ja") and [systemLanguage]
+     * saved setting ("system", "en", "zh-CN", "ja" or "ru") and [systemLanguage]
      * the language Android picked for the app, which System follows.
      */
     fun host(version: String, editorLabel: String, language: String, systemLanguage: String): String = JSONObject()
