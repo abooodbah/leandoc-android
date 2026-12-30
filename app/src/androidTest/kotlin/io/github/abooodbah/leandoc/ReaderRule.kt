@@ -194,7 +194,7 @@ object Reader {
      * nothing comes between a drawn document and a test's first touch.
      */
     private val RECORD: String =
-        if (InstrumentationRegistry.getArguments().getString("record") == null) "" else """(function () {
+        if (InstrumentationRegistry.getArguments().getString("record") == null) "" else """((function () {
             var s = document.getElementById('docScroller');
             if (!s || window.recording) return;
             window.recording = true;
@@ -242,7 +242,7 @@ object Reader {
                 });
             }).observe({ entryTypes: ['longtask'] });
             note('recording at ' + where() + ', ' + document.documentElement.dataset.renderState);
-        })(), """
+        })() || true) && """
 
     private const val RENDERED = "document.documentElement.dataset.renderState === 'ready'"
     private const val STATE =
