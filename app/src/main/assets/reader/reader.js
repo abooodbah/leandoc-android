@@ -5520,15 +5520,15 @@
     var pages = dropEmptyPages(wrapper ? Array.prototype.filter.call(wrapper.children, function (child) {
       return child.nodeName === "SECTION";
     }) : []);
-    elements.docStyles.replaceChildren.apply(elements.docStyles, styles);
-    markTitlePages(pages);
-    held = null;
-    var target = resolvePosition(position, pages);
     // Pages are split at the top of the document, where a first render splits
     // them: scrolled as the last view was, the split came out wrong. Asked for
     // with the pages in place, this would lay out all of them once more.
     elements.docBody.replaceChildren();
     elements.docScroller.scrollTop = 0;
+    elements.docStyles.replaceChildren.apply(elements.docStyles, styles);
+    markTitlePages(pages);
+    held = null;
+    var target = resolvePosition(position, pages);
     if (pages.length <= PROGRESSIVE_PAGES) {
       elements.docBody.replaceChildren.apply(elements.docBody, body);
       // Splitting measures the attached, unzoomed pages, before
