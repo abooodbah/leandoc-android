@@ -27,6 +27,8 @@ versioning. Each entry is also the text of that version's GitHub release.
   window. Before, it kept the share of the document's height.
 - Pages with numbered lists are laid out when they come near the window, as
   other pages are.
+- Find highlights matches when their page comes near the window, so a word that
+  is on every page of a long document no longer slows each frame.
 
 ### Fixed
 

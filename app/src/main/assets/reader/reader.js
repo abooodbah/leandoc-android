@@ -5524,11 +5524,13 @@
     markTitlePages(pages);
     held = null;
     var target = resolvePosition(position, pages);
+    // Pages are split at the top of the document, where a first render splits
+    // them: scrolled as the last view was, the split came out wrong. Asked for
+    // with the pages in place, this would lay out all of them once more.
+    elements.docBody.replaceChildren();
+    elements.docScroller.scrollTop = 0;
     if (pages.length <= PROGRESSIVE_PAGES) {
       elements.docBody.replaceChildren.apply(elements.docBody, body);
-      // Pages are split at the top of the document, where a first render
-      // splits them: scrolled as the last view was, the split came out wrong.
-      elements.docScroller.scrollTop = 0;
       // Splitting measures the attached, unzoomed pages, before
       // prepareDocumentDom marks them lazy and numbers their page fields.
       var paginate = view === "page" && pages.length;
@@ -5549,7 +5551,6 @@
       wrapper.removeChild(page);
     });
     elements.docBody.replaceChildren.apply(elements.docBody, body);
-    elements.docScroller.scrollTop = 0;
     body.forEach(matchWordLines);
     pages.slice(0, FIRST_BATCH).forEach(function (page) {
       page[MATCHED] = true;
@@ -6740,13 +6741,12 @@
     }
     var matches = collectMatches(query);
     if (window.Highlight && window.CSS && CSS.highlights) {
-      var all = new Highlight();
       search.matches = matches.map(function (parts) {
-        var range = matchRange(parts);
-        all.add(range);
-        return { range: range };
+        return { range: matchRange(parts) };
       });
-      CSS.highlights.set("leandoc-find", all);
+      search.pages = matchesByPage(search.matches);
+      search.all = new Highlight();
+      CSS.highlights.set("leandoc-find", search.all);
     } else {
       wrapMatches(matches);
       search.matches = matches;
@@ -6789,6 +6789,51 @@
       releaseHeld();
       anchor.scrollIntoView({ block: "center", inline: "nearest" });
     }
+    highlightNear();
+  }
+
+  // The engine goes through every highlighted range before each frame, so a
+  // word on every page of a long document held each frame up. Matches get
+  // their highlight when their page comes near the window.
+  function matchesByPage(matches) {
+    var pages = [];
+    matches.forEach(function (match) {
+      var page = match.range.startContainer.parentElement.closest("section.docx") || elements.docBody;
+      var last = pages[pages.length - 1];
+      if (last && last.page === page) {
+        last.ranges.push(match.range);
+      } else {
+        pages.push({ page: page, ranges: [match.range] });
+      }
+    });
+    return pages;
+  }
+
+  function highlightNear() {
+    var pages = search.pages;
+    if (!pages || !pages.length) {
+      return;
+    }
+    var view = elements.docScroller.getBoundingClientRect();
+    var scale = boxScale();
+    var low = 0;
+    var high = pages.length;
+    while (low < high) {
+      var middle = (low + high) >> 1;
+      if (pages[middle].page.getBoundingClientRect().bottom * scale < view.top - 2 * view.height) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    var near = low;
+    while (near < pages.length && pages[near].page.getBoundingClientRect().top * scale <= view.bottom + 2 * view.height) {
+      pages[near].ranges.forEach(function (range) {
+        search.all.add(range);
+      });
+      near += 1;
+    }
+    pages.splice(low, near - low);
   }
 
   function cancelPendingSearch() {
@@ -7189,6 +7234,13 @@
   elements.docScroller.addEventListener("scroll", positionScrolled, { passive: true });
   elements.docScroller.addEventListener("scroll", matchPagesNearWindow, { passive: true });
   elements.docScroller.addEventListener("scroll", keepPagesInWindow, { passive: true });
+  elements.docScroller.addEventListener("scroll", highlightNear, { passive: true });
+  if (typeof ResizeObserver === "function") {
+    // Zoom, the window's size, and pages laid out late.
+    var matchObserver = new ResizeObserver(highlightNear);
+    matchObserver.observe(elements.docBody);
+    matchObserver.observe(elements.docScroller);
+  }
   ["wheel", "pointerdown", "touchstart", "keydown"].forEach(function (type) {
     window.addEventListener(type, releaseHeld, { capture: true, passive: true });
   });
