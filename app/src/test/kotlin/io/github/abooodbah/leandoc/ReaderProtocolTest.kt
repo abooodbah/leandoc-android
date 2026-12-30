@@ -119,7 +119,7 @@ class ReaderProtocolTest {
 
     @Test
     fun theLanguageChoiceFromThePage() {
-        for (language in listOf("system", "en", "zh-CN", "ja")) {
+        for (language in listOf("system", "en", "zh-CN", "ja", "ru")) {
             assertEquals(ReaderCommand.SetLanguage(language), ReaderCommand.parse("""{"type":"setLanguage","language":"$language"}"""))
         }
         assertEquals(ReaderCommand.SetLanguage("zh-CN"), ReaderCommand.parse("""{"type":"setLanguage","language":"ZH-cn"}"""))

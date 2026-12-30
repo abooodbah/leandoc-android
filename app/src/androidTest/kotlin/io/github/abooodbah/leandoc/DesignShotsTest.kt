@@ -15,8 +15,8 @@ import org.junit.runner.RunWith
 
 /**
  * Takes the screens a design review looks at: the main screen, the outline
- * sheet, the settings sheet, the empty screen, and Chinese and Japanese at
- * 320 dp, in light and dark. It checks nothing. It runs only when the
+ * sheet, the settings sheet, the empty screen, and Chinese, Japanese
+ * and Russian at 320 dp, in light and dark. It checks nothing. It runs only when the
  * instrumentation is started with `-e designShots <name>`; the pictures go
  * to the app's files folder under that name.
  */
@@ -64,7 +64,7 @@ class DesignShotsTest {
             SystemClock.sleep(3_000)
             shot("empty", theme)
         }
-        for (language in listOf("zh-CN", "ja")) {
+        for (language in listOf("zh-CN", "ja", "ru")) {
             prefs.edit().clear().putString("theme", theme).putString("language", language).commit()
             Reader.open("store/library-renovation-report.docx").use { scenario ->
                 Reader.waitForDocument(scenario, timeoutMs = 60_000)
