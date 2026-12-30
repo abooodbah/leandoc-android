@@ -106,11 +106,17 @@ class ReadingPlacesTest {
             val saved = Reader.placesFile.readText()
             scrollToPage(scenario, 30)
             val next = Reader.viewIntent(FixtureProvider.uri(LONG), Reader.DOCX).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            scenario.onActivity { it.startActivity(next) }
+            var started: Intent? = null
+            scenario.onActivity {
+                started = it.intent
+                it.startActivity(next)
+            }
             Reader.waitFor(scenario, "${Reader.PAGES}.length === 300 && $READY", timeoutMs = 120_000)
             SystemClock.sleep(300)
             assertSameParagraph(left, topLine(scenario))
             assertEquals("the first document's place is kept", saved, Reader.placesFile.readText().take(saved.length))
+            // ActivityScenario knows its activity by the intent it started it with.
+            scenario.onActivity { it.intent = started }
         }
     }
 

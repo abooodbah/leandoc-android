@@ -967,7 +967,7 @@ the last port's budgets were main before and after that port, not 0.1.2.
 - The mutation "Leave an error on screen in the old language" of
   `language.json` cannot fail a test yet: the page draws a failure again
   in the new language itself, and the app's sentences it sends are
-  English in all three languages except the out-of-memory one, which a
+  English in all four languages except the out-of-memory one, which a
   test cannot cause.
 
 ## Measured numbers
