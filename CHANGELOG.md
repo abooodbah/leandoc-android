@@ -5,6 +5,8 @@ versioning. Each entry is also the text of that version's GitHub release.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Added
 
 - LeanDoc opens a document where you stopped reading it, in page view and
