@@ -15,12 +15,14 @@ Updated with every merge. The next session starts here.
 - The desktop's update brought the Russian interface; the app offers it.
 - Tests first: Russian failed in run 52722896254, the places in 52725231154.
   Mutations: `mutations/places.json`, 10 of 10 caught.
-- Measured against 0.4.1 in run 52742781816 (API 34 emulator, medians): the
-  300-page document is drawn 2,381 ms after a cold start instead of 3,638.
-  Most of that is the desktop's 0.7.1 work. The small `styles.docx` was slower
-  in each of four runs (35 to 185 ms of about 1,800), which is inside the
-  noise: the same build against itself differed by 227 ms (run 52748134634).
-  The sum over all 38 short documents went both ways (-2.8 to +1.9%).
+- Measured against 0.4.1 with everything included (API 34 emulator, medians,
+  run 52750114684): the 300-page document is drawn 3,136 ms after a cold start
+  instead of 4,667, and app and renderer use 155,063 KB instead of 161,834.
+  Most of the time is the desktop's 0.7.1 work. The same build against itself
+  (run 52748134634) differed by 4.5% and 1.5% there.
+- The small `styles.docx` was 35 to 185 ms slower in four runs and 125 ms
+  faster in the fifth, of about 2,000; the same build against itself differed
+  by 227 ms. The sum over all 40 documents went from -4.2% to +1.0%.
 - `design-screenshots.yml` also runs by hand, against a base.
 
 ## Round 0.4.1 (December 2026)
