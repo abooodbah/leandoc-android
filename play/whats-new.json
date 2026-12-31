@@ -1,0 +1,6 @@
+{
+  "version": "0.5.0",
+  "notes": {
+    "en-US": "A document opens where you stopped reading it, and the settings sheet can forget the saved places. The interface is now also in Russian. Page breaks follow Word more often, all pages of a long document are ready sooner, and two cases of a wrong position or hidden text are fixed. Still no permissions and no network."
+  }
+}
